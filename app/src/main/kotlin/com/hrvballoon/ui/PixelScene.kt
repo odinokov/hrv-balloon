@@ -621,7 +621,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
             val shade = if (layer <= 1) CLOUD_FAR_SHADE else CLOUD_SHADE
             for (l in lumps) {
                 val r = l[1]
-                for (dy in -r until 0) for (dx in -r..r) if (dx * dx + dy * dy <= r * r) {
+                for (dy in -r until 0) for (dx in -lumpHalfWidth(r, dy)..lumpHalfWidth(r, dy)) {
                     val px = x + l[0] + dx
                     val py = y0 + dy
                     s.putTinted(px, py, body)
@@ -633,6 +633,13 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         }
 
         companion object {
+            /** Half width of a lump's row [dy] (-r..-1): the disc dx^2 + dy^2 <= r^2 + r, so the top row is never a single pixel. */
+            internal fun lumpHalfWidth(r: Int, dy: Int): Int {
+                var d = 0
+                while ((d + 1) * (d + 1) + dy * dy <= r * r + r) d++
+                return d
+            }
+
             /** px per ms by layer: the top layer barely moves, the bottom one drifts eight times faster. */
             val SPEEDS = doubleArrayOf(0.0005, 0.0012, 0.0024, 0.004)
 
