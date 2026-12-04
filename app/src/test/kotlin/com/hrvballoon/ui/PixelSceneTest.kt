@@ -395,6 +395,30 @@ class PixelSceneTest {
         assertTrue(count(px, Palette.PLATE) > 500)
     }
 
+    @Test fun theLostPlateSitsBelowTheGroundAndNeverCoversTheBalloon() {
+        val hud = Hud(Palette.DOT_RED, "CHECK STRAP / AUTO-TUNE PAUSED", lost = listOf("NO SKIN CONTACT", "WET THE ELECTRODES"))
+        for (height in listOf(0.0, 0.5, 1.0)) {
+            val px = scene.render(state(height = height, frozen = true).copy(hud = hud))
+            // rows above topMargin are the status band, which is PLATE too
+            val rows = px.indices.filter { px[it] == Palette.PLATE && it / scene.w >= scene.topMargin }.map { it / scene.w }
+            assertTrue("height $height: no plate", rows.isNotEmpty())
+            assertTrue("height $height: plate from ${rows.min()}", rows.min() >= scene.groundY + 5)
+            assertTrue("height $height: plate to ${rows.max()}", rows.max() <= scene.h - 9)
+        }
+    }
+
+    @Test fun theLostPlateStaysWholeAndBelowTheGroundOnAShortFrame() {
+        val hud = Hud(Palette.DOT_RED, "CHECK STRAP / AUTO-TUNE PAUSED", lost = listOf("NO SKIN CONTACT", "WET THE ELECTRODES"))
+        fun lostText(s: PixelScene): Int {
+            val px = s.render(state(frozen = true).copy(hud = hud))
+            return px.indices.count { px[it] == Palette.LOST_TEXT && it / s.w >= s.groundY }
+        }
+        val short = PixelScene(160, 130)
+        val px = short.render(state(frozen = true).copy(hud = hud))
+        assertTrue(px.indices.none { px[it] == Palette.PLATE && it / short.w in short.topMargin until short.groundY })
+        assertEquals(lostText(scene), lostText(short))
+    }
+
     @Test fun rabbitsRunAlongTheGroundNowAndThen() {
         var frames = 0
         var seen = 0
