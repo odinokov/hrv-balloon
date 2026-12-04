@@ -40,6 +40,7 @@ import com.hrvballoon.ble.HrmClient
 import com.hrvballoon.core.Bounce
 import com.hrvballoon.core.HEIGHT_CM
 import com.hrvballoon.core.HrsPacket
+import com.hrvballoon.core.Landing
 import com.hrvballoon.core.LostReason
 import com.hrvballoon.core.RfEstimate
 import com.hrvballoon.core.RfSearch
@@ -127,6 +128,9 @@ class MainActivity : Activity(), HrmClient.Listener {
     /** Rhythm, not swing, is holding the balloon down (with hysteresis); shown as the Steady label. */
     private var steady = false
     private var pendingResult: Long? = null
+    /** Foreground stop: when the landing began and the height it began from; -1 = no landing running. */
+    private var landingAt = -1L
+    private var landingFrom = 0.0
     private var controlsUntil = 0L
     private var leftAtMs = 0L
     private var lastDescription = ""
@@ -236,6 +240,9 @@ class MainActivity : Activity(), HrmClient.Listener {
 
     /** After Stop the balloon is seen landing before the card opens — a quiet end, then the score. */
     private val landing = Runnable {
+        landingAt = -1
+        balloon.height01 = 0.0
+        smoother.value = 0.0
         controls.visibility = View.VISIBLE
         if (foreground) openRanks(startWall, result = true) else pendingResult = startWall
     }
@@ -249,7 +256,9 @@ class MainActivity : Activity(), HrmClient.Listener {
             contentDescription = getString(R.string.a11y_scene)
             sceneSeed = settings.sceneSeed.toLong()
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            onTap = { yf -> if (engine != null) showControls() else if (yf < 0.12f) onStripTap() }
+            onTap = { yf -> if (engine != null) showControls()
+                else if (landingAt >= 0) { main.removeCallbacks(landing); landing.run() }   // tap skips the landing, once
+                else if (yf < 0.12f) onStripTap() }
         }
         startStop = Button(this).apply {
             setText(R.string.start); isEnabled = false
@@ -403,7 +412,8 @@ class MainActivity : Activity(), HrmClient.Listener {
             if (controls.visibility == View.VISIBLE && engine != null && now > controlsUntil) controls.visibility = View.GONE
             val e = engine
             if (e == null) {
-                if (balloon.height01 > 0.002) balloon.height01 = smoother.step(0.0, dt) else balloon.height01 = 0.0
+                if (landingAt >= 0) balloon.height01 = Landing.height(landingFrom, now - landingAt)
+                else if (balloon.height01 > 0.002) balloon.height01 = smoother.step(0.0, dt) else balloon.height01 = 0.0
             } else {
                 val p = e.pacer
                 val t = (now - startElapsed).toDouble()
@@ -591,7 +601,11 @@ class MainActivity : Activity(), HrmClient.Listener {
         if (!saved) Toast.makeText(this, R.string.session_save_failed, Toast.LENGTH_LONG).show()
         if (csvWriter?.failed == true) Toast.makeText(this, R.string.csv_stopped_early, Toast.LENGTH_LONG).show()
         else if (csvName.isNotEmpty()) Toast.makeText(this, getString(R.string.csv_saved, csvName), Toast.LENGTH_LONG).show()
-        main.postDelayed(landing, if (foreground) LANDING_MS else 0)
+        if (foreground && !balloon.reducedMotion) {   // reduced motion: the smoother descent and the plain wait, as before
+            landingFrom = balloon.height01
+            landingAt = SystemClock.elapsedRealtime()
+        }
+        main.postDelayed(landing, if (foreground) Landing.durationMs(landingFrom, balloon.reducedMotion) else 0)
         if (!foreground) closeIdleLink()   // the session ended while you were away
     }
 
@@ -750,7 +764,6 @@ class MainActivity : Activity(), HrmClient.Listener {
         const val REQ_PERMS = 1
         const val REQ_BT = 2
         const val REQ_RANKS = 3
-        const val LANDING_MS = 1500L
         const val GRACE_MS = 60_000L
         const val CONTROLS_MS = 4_000L
     }
