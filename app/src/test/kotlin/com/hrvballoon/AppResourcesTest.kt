@@ -2,6 +2,7 @@ package com.hrvballoon
 
 import com.hrvballoon.ui.TestText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -27,6 +28,12 @@ class AppResourcesTest {
             val handled = a.getNamedItem("android:configChanges").nodeValue.split("|").toSet()
             assertEquals(a.getNamedItem("android:name").nodeValue, emptySet<String>(), all - handled)
         }
+    }
+
+    @Test fun helpStatesTheStarRuleAsCoded() {
+        val help = TestText.strings.getValue("help_text")
+        assertTrue(help.contains("A star falls in each 10 s window in which the balloon is at the ceiling, even for a moment."))
+        assertFalse(help.contains("stays at the ceiling"))
     }
 
     @Test fun helpOpensWithTheMedicalNotice() {
