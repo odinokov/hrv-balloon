@@ -107,6 +107,7 @@ HRV is often quoted as RMSSD, the root mean square of differences between consec
 | Lift threshold, HR swing in beats/min | 1 | swing below this stays grounded |
 | Sky ceiling, HR swing in beats/min | 6 | swing at or above this is at the top |
 | Save CSV to Download/HRV | off | per-beat file, see below |
+| Scene | 7 | 1–99; each number draws another landscape |
 
 The defaults, 1 and 6, are an easy start. Swing falls steeply with age, more so in men [15], so these limits suit older users and fill the sky quickly for fit young ones. For a harder game, raise the sky ceiling first and the lift threshold after it, since the ceiling stays at least 5 above the threshold. Ranks compare star totals, so compare sessions played at the same limits.
 
