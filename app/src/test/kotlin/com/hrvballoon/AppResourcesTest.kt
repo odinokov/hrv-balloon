@@ -36,6 +36,12 @@ class AppResourcesTest {
         assertFalse(help.contains("stays at the ceiling"))
     }
 
+    @Test fun helpStatesTheRankThresholdAsCoded() {
+        val help = TestText.strings.getValue("help_text")
+        assertTrue(help.contains("Sessions rank after 2 min with a live estimate;"))
+        assertFalse(help.contains("valid signal"))
+    }
+
     @Test fun helpOpensWithTheMedicalNotice() {
         assertTrue(
             TestText.strings.getValue("help_text").startsWith(
