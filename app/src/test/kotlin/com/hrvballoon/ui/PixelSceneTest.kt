@@ -1,5 +1,6 @@
 package com.hrvballoon.ui
 
+import com.hrvballoon.Settings
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +16,19 @@ class PixelSceneTest {
     ) = SceneState(height, rising, level, inhale, running, frozen, timeMs)
 
     private fun count(px: IntArray, color: Int) = px.count { it == color }
+
+    @Test fun everySelectableSceneSeedDrawsOnlyPaletteColours() {
+        val palette = Palette.PALETTE.toSet()
+        for (seed in Settings.SCENE_SEEDS) {
+            val frame = PixelScene(160, 284, seed.toLong()).render(state(running = false, timeMs = 77_000))
+            assertTrue("seed $seed", frame.all { it in palette })
+        }
+    }
+
+    @Test fun neighbouringSceneSeedsDrawDifferentScenes() {
+        val frames = Settings.SCENE_SEEDS.associateWith { PixelScene(160, 284, it.toLong()).render(state(running = false, timeMs = 77_000)) }
+        for ((a, b) in Settings.SCENE_SEEDS.zipWithNext()) assertFalse("seeds $a and $b", frames.getValue(a).contentEquals(frames.getValue(b)))
+    }
 
     @Test fun everyPixelComesFromThePalette() {
         val palette = Palette.PALETTE.toSet()

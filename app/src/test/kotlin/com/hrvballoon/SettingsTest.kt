@@ -76,4 +76,24 @@ class SettingsTest {
         repeat(40) { s.stepFloor(+1) }
         assertEquals(35, s.floorBpm)
     }
+
+    @Test fun sceneSeedDefaultsToSevenTheLookOfEarlierVersions() {
+        assertEquals(7, Settings(MapPrefs()).sceneSeed)
+    }
+
+    @Test fun sceneSeedStepsByOneAndStaysWithin1To99() {
+        val s = Settings(MapPrefs())
+        assertEquals(1..99, Settings.SCENE_SEEDS)
+        s.stepScene(1); assertEquals(8, s.sceneSeed)
+        s.stepScene(-1); s.stepScene(-1); assertEquals(6, s.sceneSeed)
+        s.sceneSeed = 1; s.stepScene(-1); assertEquals(1, s.sceneSeed)
+        s.sceneSeed = 99; s.stepScene(1); assertEquals(99, s.sceneSeed)
+    }
+
+    @Test fun sceneSeedSurvivesARestart() {
+        val p = MapPrefs()
+        Settings(p).stepScene(5)
+        assertEquals(12, Settings(p).sceneSeed)
+        assertEquals(12, p.map["sceneSeed"])
+    }
 }

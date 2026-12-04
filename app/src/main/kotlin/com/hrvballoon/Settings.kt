@@ -39,6 +39,14 @@ class Settings(private val p: Prefs) {
     /** Step the sky ceiling, keeping it at most 40 and at least [MIN_GAP] above the lift threshold. */
     fun stepCeiling(delta: Int) { ceilingBpm = (ceilingBpm + delta).coerceIn(floorBpm + MIN_GAP, 40) }
 
+    /** Seed of the main [com.hrvballoon.ui.PixelScene]; 7 is the scene of all earlier versions. */
+    var sceneSeed: Int
+        get() = p.getInt("sceneSeed", 7)
+        set(v) = p.put("sceneSeed", v)
+
+    /** Step the scene seed, keeping it within [SCENE_SEEDS]. */
+    fun stepScene(delta: Int) { sceneSeed = (sceneSeed + delta).coerceIn(SCENE_SEEDS) }
+
     /** Balloon smoothing time constant, tenths of a second. */
     var responseTenths: Int
         get() = p.getInt("responseTenths", 10)
@@ -102,7 +110,8 @@ class Settings(private val p: Prefs) {
     fun lengthMs(search: Boolean) = if (search) searchDurationMs else durationMs
     fun lengthLabel(search: Boolean) = if (search) searchDurationLabel else durationLabel
 
-    private companion object {
-        const val MIN_GAP = 5
+    companion object {
+        val SCENE_SEEDS = 1..99
+        private const val MIN_GAP = 5
     }
 }
