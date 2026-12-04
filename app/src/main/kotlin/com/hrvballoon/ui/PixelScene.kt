@@ -192,8 +192,8 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         text(12, 4, fit(hud.status.uppercase(Locale.ROOT), right - 12), HUD_TEXT)
         if (hud.lost.isNotEmpty()) {
             val plateH = 8 * hud.lost.size + 10
-            // in the trace panel below the ground, where the balloon never goes; a short frame keeps the plate whole
-            val top = minOf((groundY + 5 + h - 9 + 1 - plateH) / 2, h - plateH).coerceAtLeast(groundY + 1)
+            // in the trace panel below the ground, where the balloon never goes; centred in the panel, never above the ground
+            val top = ((groundY + 5 + h - 9 + 1 - plateH) / 2).coerceAtLeast(groundY + 1)
             for (y in top until top + plateH) for (x in 8 until w - 8) put(x, y, PLATE)
             for ((i, l) in hud.lost.withIndex()) text((w - PixelFont.width(l)) / 2, top + 5 + i * 8, l, LOST_TEXT)
         }
