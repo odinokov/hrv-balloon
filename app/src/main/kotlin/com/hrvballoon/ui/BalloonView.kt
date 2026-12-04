@@ -44,6 +44,13 @@ class BalloonView(context: Context) : View(context) {
         }
     }
 
+    var sceneSeed: Long = 7
+        set(value) {
+            if (field == value) return
+            field = value
+            scene?.let { scene = PixelScene(it.w, it.h, value); invalidate() }
+        }
+
     private var scene: PixelScene? = null
     private var bitmap: Bitmap? = null
     private val dst = Rect()
@@ -54,7 +61,7 @@ class BalloonView(context: Context) : View(context) {
         val scale = maxOf(1, w / LOGICAL_WIDTH)
         val lw = w / scale
         val lh = h / scale
-        scene = PixelScene(lw, lh)
+        scene = PixelScene(lw, lh, sceneSeed)
         bitmap = Bitmap.createBitmap(lw, lh, Bitmap.Config.ARGB_8888)
         val ox = (w - lw * scale) / 2
         val oy = (h - lh * scale) / 2

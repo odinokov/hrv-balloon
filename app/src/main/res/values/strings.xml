@@ -52,6 +52,8 @@
     <string name="rescan">Rescan</string>
     <string name="no_strap">No strap paired</string>
     <string name="help_title">What the numbers mean</string>
+    <string name="settings_scene">Scene\n(each number is another landscape)</string>
+    <string name="settings_scene_short">Scene</string>
     <string name="switch_on">"ON  "</string>
     <string name="switch_off">"OFF  "</string>
     <string name="a11y_decrease">%s, decrease</string>

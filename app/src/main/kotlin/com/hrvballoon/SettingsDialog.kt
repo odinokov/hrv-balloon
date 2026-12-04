@@ -57,6 +57,8 @@ class SettingsDialog(private val activity: Activity, private val settings: Setti
             val rescan = ui.small(str(R.string.rescan)).apply { setOnClickListener { dialog?.dismiss(); actions.rescan() } }
             addView(ui.row(settings.deviceName ?: str(R.string.no_strap), LinearLayout(activity).apply { addView(rescan); addView(forget) }))
             addView(ui.row(str(R.string.help_title), ui.small(str(R.string.help)).apply { setOnClickListener { actions.showHelp() } }))
+            addView(ui.row(str(R.string.settings_scene), ui.stepper(str(R.string.settings_scene_short), { "${settings.sceneSeed}" },
+                { settings.stepScene(-1) }, { settings.stepScene(1) })))
         }
         ui.refresh()
         dialog = AlertDialog.Builder(activity).setTitle(R.string.settings)

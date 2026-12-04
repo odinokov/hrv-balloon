@@ -247,6 +247,7 @@ class MainActivity : Activity(), HrmClient.Listener {
         fun px(v: Int) = (v * dp).toInt()
         balloon = BalloonView(this).apply {
             contentDescription = getString(R.string.a11y_scene)
+            sceneSeed = settings.sceneSeed.toLong()
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             onTap = { yf -> if (engine != null) showControls() else if (yf < 0.12f) onStripTap() }
         }
@@ -631,7 +632,7 @@ class MainActivity : Activity(), HrmClient.Listener {
         }
         override fun rescan() = pick()
         override fun showHelp() = this@MainActivity.showHelp()
-        override fun closed() { styleStart(); renderStatus() }
+        override fun closed() { balloon.sceneSeed = settings.sceneSeed.toLong(); styleStart(); renderStatus() }
     }).show()
 
     private fun showHelp() {
