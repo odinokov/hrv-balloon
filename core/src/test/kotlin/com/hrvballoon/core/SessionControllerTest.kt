@@ -42,6 +42,10 @@ class SessionControllerTest {
         assertEquals(RfSearch.START_SD_ESTIMATE, cfg.rfStartSd, 0.0)
         assertTrue(cfg.rfSearch)
         assertEquals(300_000L, cfg.durationMs)
+        assertEquals(0.4, cfg.inhaleFraction, 0.0)
+        assertEquals(0.0, cfg.floorBpm, 0.0)
+        assertEquals(15.0, cfg.ceilingBpm, 0.0)
+        assertTrue(cfg.shapeGate)
     }
 
     @Test fun configWithoutAnEstimateUsesTheUserRate() {
@@ -89,6 +93,45 @@ class SessionControllerTest {
         assertEquals(0, other.size())
         assertEquals(first, c.startWall)
         assertEquals(1_000L, c.now())
+    }
+
+    @Test fun aRejectedSecondStartLeavesATrainingRecord() {
+        start()
+        assertFalse(start(setup(estimate = 6.1, search = true), ByteArrayOutputStream()))
+        c.stop(5.5)
+        assertEquals(SessionRecord.KIND_TRAINING, saved.last().kind)
+        assertNull(saved.last().rfEstimateBpm)
+    }
+
+    @Test fun startWallIsTheWallClockAtStartAndEveryRowCarriesIt() {
+        start()
+        assertEquals(1_700_000_000_000L + 10_000L, c.startWall)
+        elapsed += 20_000
+        c.leave(5.5)
+        c.stop(5.5)
+        assertEquals(listOf(c.startWall, c.startWall), saved.map { it.startMs })
+    }
+
+    @Test fun theSavedOutcomeIsThePacersRateNotTheRateAtStop() {
+        start()
+        c.stop(7.0)
+        assertEquals(5.5, saved.last().rateBpm, 0.0)
+        assertEquals(SessionRecord.KIND_TRAINING, saved.last().kind)
+    }
+
+    @Test fun anUnfinishedSearchSavesAsIncompleteAtItsStartRate() {
+        start(setup(estimate = 6.1, search = true))
+        c.stop(7.0)
+        assertEquals(SessionRecord.KIND_RF_INCOMPLETE, saved.last().kind)
+        assertEquals(6.1, saved.last().rateBpm, 0.0)   // the estimate it started at, not the user rate 5.5 or the stop rate
+    }
+
+    @Test fun packetTimeIsSessionTime() {
+        start()
+        c.onPacket(elapsed, packet())
+        c.onPacket(elapsed + 500, packet())
+        c.stop(5.5)
+        assertEquals(listOf(0.0, 500.0), beatRows().map { it.split(",")[2].toDouble() })
     }
 
     @Test fun aPacketBeforeTimeZeroNeverReachesTheEngine() {
