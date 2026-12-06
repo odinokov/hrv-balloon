@@ -181,7 +181,9 @@ class SessionControllerTest {
     @Test fun backMakesTheSessionCountAgain() {
         val awayForGood = finalBeats(returns = false)
         val returned = finalBeats(returns = true)
-        assertTrue("$returned vs $awayForGood", returned >= awayForGood + 8)
+        assertEquals(10, awayForGood)
+        assertEquals(20, returned)
+        assertTrue(out.toString("UTF-8").lines().contains("event,20000.0,,,,,,,,,resume"))   // at session time
     }
 
     @Test fun aStarReachesTheEngineAtSessionTime() {
@@ -191,6 +193,7 @@ class SessionControllerTest {
         c.onStar()
         c.stop(5.5)
         assertEquals(2, saved.last().stars)
+        assertEquals(2, out.toString("UTF-8").lines().count { it == "event,5000.0,,,,,,,,,star" })
     }
 
     @Test fun tickIsNullWhenIdleAndCarriesSessionTimeWhileRunning() {
@@ -207,6 +210,7 @@ class SessionControllerTest {
         elapsed += 1_000
         assertEquals(Signal.OK, c.tick()!!.signal)
         c.onLink(false)
+        assertTrue(out.toString("UTF-8").lines().contains("event,1000.0,,,,,,,,,disconnect"))
         val ui = c.tick()!!
         assertEquals(Signal.LOST, ui.signal)
         assertEquals(LostReason.LINK, ui.lostReason)
