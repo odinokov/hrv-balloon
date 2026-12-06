@@ -205,6 +205,10 @@ class SessionControllerTest {
         assertFalse(c.overdue())
     }
 
+    @Test fun theGraceIsOneMinute() {
+        assertEquals(60_000L, SessionController.GRACE_MS)   // README: "After a minute away the session ends."
+    }
+
     @Test fun notOverdueWhenIdleOrNeverLeft() {
         assertFalse(c.overdue())
         start()
