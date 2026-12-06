@@ -111,7 +111,8 @@ class SessionController(
     fun stop(rateBpm: Double, endAtMs: Long = now()): StopResult? {
         val e = engine ?: return null
         away = false
-        val (outcome, saved) = save(e, e.stop(endAtMs), endAtMs, rateBpm)
+        val end = minOf(endAtMs, lengthMs)   // the timer fires a frame late
+        val (outcome, saved) = save(e, e.stop(end), end, rateBpm)
         engine = null
         return StopResult(outcome, saved, csv?.failed == true, csvName)
     }

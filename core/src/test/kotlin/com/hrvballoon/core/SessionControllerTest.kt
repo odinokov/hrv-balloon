@@ -212,6 +212,13 @@ class SessionControllerTest {
         assertFalse(c.overdue())
     }
 
+    @Test fun theStoredDurationNeverExceedsTheSessionLength() {
+        start()
+        elapsed += 300_250   // the timer fires a frame or so late
+        c.stop(5.5)
+        assertEquals(300_000L, saved.last().durationMs)
+    }
+
     @Test fun theGraceStopEndsAtTheMomentOfLeaving() {
         start()
         elapsed += 20_000
