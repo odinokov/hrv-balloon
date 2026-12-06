@@ -182,6 +182,36 @@ class SessionControllerTest {
         assertFalse(c.stop(5.5)!!.saved)
     }
 
+    @Test fun aSessionLeftForAMinuteIsOverdue() {
+        start()
+        elapsed += 5_000
+        c.leave(5.5)
+        elapsed += SessionController.GRACE_MS - 1
+        assertFalse(c.overdue())
+        elapsed += 1
+        assertTrue(c.overdue())
+    }
+
+    @Test fun backAndStopClearOverdue() {
+        start()
+        c.leave(5.5)
+        elapsed += SessionController.GRACE_MS
+        c.back()
+        assertFalse(c.overdue())
+        c.leave(5.5)
+        elapsed += SessionController.GRACE_MS
+        assertTrue(c.overdue())
+        c.stop(5.5)
+        assertFalse(c.overdue())
+    }
+
+    @Test fun notOverdueWhenIdleOrNeverLeft() {
+        assertFalse(c.overdue())
+        start()
+        elapsed += SessionController.GRACE_MS * 2
+        assertFalse(c.overdue())
+    }
+
     @Test fun theGraceStopEndsAtTheMomentOfLeaving() {
         start()
         elapsed += 20_000

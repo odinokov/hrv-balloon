@@ -138,6 +138,10 @@ class MainActivity : Activity(), HrmClient.Listener {
 
     override fun onStart() {
         super.onStart()
+        if (session.overdue()) {   // the grace stop never ran while the phone slept: end it as if it had
+            stopSession(cue = false, endAtMs = session.leftAtMs)
+            main.removeCallbacks(landing); landing.run()   // still in the background: sets pendingResult, shown below with ended_while_away
+        }
         foreground = true
         inRanks = false
         if (linkClosed) {
@@ -175,7 +179,7 @@ class MainActivity : Activity(), HrmClient.Listener {
         foreground = false
         picker?.pauseScan()   // keep the picker open, but not its scan
         if (!session.running) { main.removeCallbacks(ticker); closeIdleLink() }   // idle in the background: nothing to tick for
-        if (session.leave(settings.rateBpm)) main.postDelayed(graceStop, GRACE_MS)
+        if (session.leave(settings.rateBpm)) main.postDelayed(graceStop, SessionController.GRACE_MS)
         super.onStop()
     }
 
@@ -711,7 +715,6 @@ class MainActivity : Activity(), HrmClient.Listener {
         const val REQ_PERMS = 1
         const val REQ_BT = 2
         const val REQ_RANKS = 3
-        const val GRACE_MS = 60_000L
         const val CONTROLS_MS = 4_000L
     }
 }

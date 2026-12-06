@@ -48,6 +48,12 @@ class SessionController(
     var leftAtMs = 0L
         private set
 
+    /** From [leave] until [back] or [stop]. */
+    private var away = false
+
+    /** Left for [GRACE_MS] or more: a timer posted at the leaving does not run in deep sleep, so the caller checks this on return. */
+    fun overdue() = away && now() - leftAtMs >= GRACE_MS
+
     fun now() = clock() - startElapsed
 
     /** A frame clock reading as session time. */
@@ -90,16 +96,21 @@ class SessionController(
     fun leave(rateBpm: Double): Boolean {
         val e = engine ?: return false
         leftAtMs = now()
+        away = true
         e.pause(leftAtMs)
         save(e, e.snapshot(leftAtMs), leftAtMs, rateBpm)   // kept if the app is swiped away or killed before the session ends
         return true
     }
 
-    fun back() { engine?.resume(now()) }
+    fun back() {
+        away = false
+        engine?.resume(now())
+    }
 
     /** The final row, replacing the provisional one. Null when idle. */
     fun stop(rateBpm: Double, endAtMs: Long = now()): StopResult? {
         val e = engine ?: return null
+        away = false
         val (outcome, saved) = save(e, e.stop(endAtMs), endAtMs, rateBpm)
         engine = null
         return StopResult(outcome, saved, csv?.failed == true, csvName)
@@ -118,6 +129,9 @@ class SessionController(
     }
 
     companion object {
+        /** A session left this long ends. */
+        const val GRACE_MS = 60_000L
+
         fun csvName(at: OffsetDateTime) = "hrv_" + at.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)) + ".csv"
     }
 }
