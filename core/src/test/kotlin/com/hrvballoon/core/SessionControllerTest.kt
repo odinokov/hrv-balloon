@@ -65,6 +65,19 @@ class SessionControllerTest {
         assertTrue(header.contains("# duration=5"))
         assertTrue(header.contains("# start=2026-12-06T07:08:09+08:00"))
         assertTrue(header.contains("# rf_estimate_bpm=6.1"))
+        assertTrue(header.contains("# rate_bpm=6.1\n"))   // the search's start, not the user's 5.5
+        assertTrue(header.contains("# device_address=AA:BB\n"))
+        assertTrue(header.contains("# device_name=strap\n"))
+        assertTrue(header.contains("# inhale_fraction=0.40\n"))
+        assertTrue(header.contains("# floor_bpm=0.0\n"))
+        assertTrue(header.contains("# ceiling_bpm=15.0\n"))
+    }
+
+    @Test fun theHeaderRateIsTheUserRateWithoutAnEstimate() {
+        start()
+        val header = out.toString("UTF-8")
+        assertTrue(header.contains("# rate_bpm=5.5\n"))
+        assertFalse(header.contains("rf_estimate_bpm"))
     }
 
     @Test fun aSecondStartChangesNothing() {
@@ -149,5 +162,53 @@ class SessionControllerTest {
         assertTrue(start(stream = broken))
         assertTrue(c.running)
         assertTrue(c.stop(5.5)!!.csvFailed)
+    }
+
+    /** One beat a second for [n] seconds; returns nothing, moves the clock. */
+    private fun beats(n: Int) = repeat(n) { elapsed += 1_000; c.onPacket(elapsed, packet()) }
+
+    private fun finalBeats(returns: Boolean): Int {
+        start()
+        beats(10)
+        c.leave(5.5)
+        beats(10)   // away: paused beats never enter the summary
+        if (returns) c.back()
+        beats(10)
+        c.stop(5.5)
+        return saved.last().beats
+    }
+
+    @Test fun backMakesTheSessionCountAgain() {
+        val awayForGood = finalBeats(returns = false)
+        val returned = finalBeats(returns = true)
+        assertTrue("$returned vs $awayForGood", returned >= awayForGood + 8)
+    }
+
+    @Test fun aStarReachesTheEngineAtSessionTime() {
+        start()
+        elapsed += 5_000
+        c.onStar()
+        c.onStar()
+        c.stop(5.5)
+        assertEquals(2, saved.last().stars)
+    }
+
+    @Test fun tickIsNullWhenIdleAndCarriesSessionTimeWhileRunning() {
+        assertNull(c.tick())
+        start()
+        elapsed += 2_500
+        assertEquals(2_500L, c.tick()!!.tMs)
+        c.stop(5.5)
+        assertNull(c.tick())
+    }
+
+    @Test fun aLinkLossReachesTheSignal() {
+        start()
+        elapsed += 1_000
+        assertEquals(Signal.OK, c.tick()!!.signal)
+        c.onLink(false)
+        val ui = c.tick()!!
+        assertEquals(Signal.LOST, ui.signal)
+        assertEquals(LostReason.LINK, ui.lostReason)
     }
 }
