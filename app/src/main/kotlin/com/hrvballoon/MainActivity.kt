@@ -43,24 +43,18 @@ import com.hrvballoon.core.HrsPacket
 import com.hrvballoon.core.Landing
 import com.hrvballoon.core.LostReason
 import com.hrvballoon.core.RfEstimate
-import com.hrvballoon.core.RfSearch
-import com.hrvballoon.core.SessionConfig
-import com.hrvballoon.core.SessionCsvWriter
-import com.hrvballoon.core.SessionEngine
-import com.hrvballoon.core.SessionMeta
-import com.hrvballoon.core.SessionOutcome
+import com.hrvballoon.core.SessionController
 import com.hrvballoon.core.SessionRecord
+import com.hrvballoon.core.SessionSetup
 import com.hrvballoon.core.SessionStatus
 import com.hrvballoon.core.Sex
 import com.hrvballoon.core.Signal
 import com.hrvballoon.core.SignalMonitor
 import com.hrvballoon.core.Smoother
 import com.hrvballoon.core.StarCounter
-import com.hrvballoon.core.Summary
 import com.hrvballoon.core.UiState
 import com.hrvballoon.core.hasuoEstimate
 import com.hrvballoon.core.rhythmLimited
-import com.hrvballoon.core.sessionOutcome
 import com.hrvballoon.core.sessionStatus
 import com.hrvballoon.core.starThisFrame
 import com.hrvballoon.ui.BalloonView
@@ -78,7 +72,6 @@ import com.hrvballoon.ui.SettingsWidgets
 import com.hrvballoon.ui.secondary
 import java.io.OutputStream
 import java.time.OffsetDateTime
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -103,18 +96,9 @@ class MainActivity : Activity(), HrmClient.Listener {
     private var inRanks = false   // our own Ranks screen is open: it keeps the idle link
     private var linkClosed = false   // idle in the background: the client is closed (it cannot reopen) and onStart makes a new one
 
-    private var engine: SessionEngine? = null
-    private var sessionEstimate: Double? = null
-    /** Whether this session is a resonance search, fixed at its start (not re-read from [Settings.rfSearch]). */
-    private var sessionSearch = false
-    /** This session's length, fixed at its start: [Settings.rfSearch] is cleared when a search ends. */
-    private var sessionMs = 15 * 60_000L
+    private val session = SessionController(SystemClock::elapsedRealtime, System::currentTimeMillis) { SessionStore(filesDir).checkpoint(it) }
     private val sceneText by lazy { SceneText { resources.getString(it) } }
     private var backGuard: Any? = null   // OnBackInvokedCallback on Android 13+, set while a session runs
-    private var startElapsed = 0L
-    private var startWall = 0L
-    private var csvName = ""
-    private var csvWriter: SessionCsvWriter? = null
     private var target = 0.0
     private var frozen = false
     private var smoother = Smoother()
@@ -132,7 +116,6 @@ class MainActivity : Activity(), HrmClient.Listener {
     private var landingAt = -1L
     private var landingFrom = 0.0
     private var controlsUntil = 0L
-    private var leftAtMs = 0L
     private var lastDescription = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -165,9 +148,7 @@ class MainActivity : Activity(), HrmClient.Listener {
         main.removeCallbacks(graceStop)
         main.removeCallbacks(ticker)
         main.post(ticker)
-        engine?.let {
-            it.resume(sessionNow())
-        }
+        session.back()
         pendingResult?.let {
             Toast.makeText(this, R.string.ended_while_away, Toast.LENGTH_LONG).show()
             openRanks(it, result = true)
@@ -192,13 +173,8 @@ class MainActivity : Activity(), HrmClient.Listener {
     override fun onStop() {
         foreground = false
         picker?.pauseScan()   // keep the picker open, but not its scan
-        if (engine == null) { main.removeCallbacks(ticker); closeIdleLink() }   // idle in the background: nothing to tick for
-        engine?.let {
-            leftAtMs = sessionNow()
-            it.pause(leftAtMs)
-            save(it, it.snapshot(leftAtMs), leftAtMs)   // kept if the app is swiped away or killed before the session ends
-            main.postDelayed(graceStop, GRACE_MS)
-        }
+        if (!session.running) { main.removeCallbacks(ticker); closeIdleLink() }   // idle in the background: nothing to tick for
+        if (session.leave(settings.rateBpm)) main.postDelayed(graceStop, GRACE_MS)
         super.onStop()
     }
 
@@ -224,7 +200,7 @@ class MainActivity : Activity(), HrmClient.Listener {
     @SuppressLint("GestureBackNavigation")   // reached on Android 12 only; 13+ use the OnBackInvokedCallback
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (engine != null) confirmStop() else @Suppress("DEPRECATION") super.onBackPressed()
+        if (session.running) confirmStop() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     /** Android 13+: Back during a session asks before ending it, and leaves the app normally otherwise. */
@@ -236,7 +212,7 @@ class MainActivity : Activity(), HrmClient.Listener {
         }
     }
 
-    private val graceStop = Runnable { if (engine != null && !foreground) stopSession(cue = false, endAtMs = leftAtMs) }
+    private val graceStop = Runnable { if (session.running && !foreground) stopSession(cue = false, endAtMs = session.leftAtMs) }
 
     /** After Stop the balloon is seen landing before the card opens — a quiet end, then the score. */
     private val landing = Runnable {
@@ -244,7 +220,7 @@ class MainActivity : Activity(), HrmClient.Listener {
         balloon.height01 = 0.0
         smoother.value = 0.0
         controls.visibility = View.VISIBLE
-        if (foreground) openRanks(startWall, result = true) else pendingResult = startWall
+        if (foreground) openRanks(session.startWall, result = true) else pendingResult = session.startWall
     }
 
     // ---- UI ----
@@ -256,13 +232,13 @@ class MainActivity : Activity(), HrmClient.Listener {
             contentDescription = getString(R.string.a11y_scene)
             sceneSeed = settings.sceneSeed.toLong()
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            onTap = { yf -> if (engine != null) showControls()
+            onTap = { yf -> if (session.running) showControls()
                 else if (landingAt >= 0) { main.removeCallbacks(landing); landing.run() }   // tap skips the landing, once
                 else if (yf < 0.12f) onStripTap() }
         }
         startStop = Button(this).apply {
             setText(R.string.start); isEnabled = false
-            setOnClickListener { if (engine != null) confirmStop() else if (settings.rfSearch) askEstimate(::startSession) else startSession(null) }
+            setOnClickListener { if (session.running) confirmStop() else if (settings.rfSearch) askEstimate(::startSession) else startSession(null) }
         }
         styleStart()
         ranksButton = Button(this).apply { setText(R.string.ranks); secondary(); setOnClickListener { openRanks(-1, result = false) } }
@@ -294,7 +270,7 @@ class MainActivity : Activity(), HrmClient.Listener {
 
     /** Enabled = yellow, disabled = slate, running = red with white text (4.6:1): unmistakable regardless of the OEM skin. */
     private fun styleStart() {
-        val running = engine != null
+        val running = session.running
         startStop.backgroundTintList = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_enabled), intArrayOf()),
             intArrayOf(if (running) RED else YELLOW, SLATE),
@@ -331,9 +307,9 @@ class MainActivity : Activity(), HrmClient.Listener {
             connected || link == Link.CONNECTING || link == Link.SCANNING -> Palette.DOT_AMBER
             else -> Palette.DOT_RED
         }
-        val enabled = engine != null || rrFresh
+        val enabled = session.running || rrFresh
         if (startStop.isEnabled != enabled) { startStop.isEnabled = enabled; styleStart() }
-        if (engine == null) {
+        if (!session.running) {
             val status = getString(linkStatusRes(link, rrFresh, neverRr))
             balloon.hud = if (rrFresh) Hud.session(sceneText, dot, status, freshHr(now), settings.rateBpm, mmss(settings.lengthMs(settings.rfSearch))) else Hud(dot, status)
             describe(status)
@@ -387,19 +363,18 @@ class MainActivity : Activity(), HrmClient.Listener {
         balloon.hud = Hud.session(sceneText, hudDot, status, if (frozen) null else freshHr(), s.rateBpm, mmss(s.remainingMs ?: s.elapsedMs), lost)
         balloon.traceT = s.traceT
         balloon.traceHr = s.traceHr
-        balloon.forecast = s.forecast?.let { f -> engine?.pacer?.let { p -> { t: Double -> f.at(p.cycles(t)) } } }
+        balloon.forecast = s.forecast?.let { f -> session.pacer?.let { p -> { t: Double -> f.at(p.cycles(t)) } } }
         describe((listOf(status) + lost).joinToString(". "))
     }
 
     private val ticker = object : Runnable {
         override fun run() {
             renderStatus()
-            engine?.let { e ->
-                val st = e.tick(sessionNow())
+            session.tick()?.let { st ->
                 applyState(st)
                 if (st.finished) stopSession(cue = true)
             }
-            if (foreground || engine != null) main.postDelayed(this, 250)   // a session that ended in the background stops ticking
+            if (foreground || session.running) main.postDelayed(this, 250)   // a session that ended in the background stops ticking
         }
     }
 
@@ -409,14 +384,13 @@ class MainActivity : Activity(), HrmClient.Listener {
             val dt = (now - lastFrame).coerceIn(0, 100).toDouble()
             lastFrame = now
             if (!frozen) balloon.timeMs = now
-            if (controls.visibility == View.VISIBLE && engine != null && now > controlsUntil) controls.visibility = View.GONE
-            val e = engine
-            if (e == null) {
+            if (controls.visibility == View.VISIBLE && session.running && now > controlsUntil) controls.visibility = View.GONE
+            val p = session.pacer
+            if (p == null) {
                 if (landingAt >= 0) balloon.height01 = Landing.height(landingFrom, now - landingAt)
                 else if (balloon.height01 > 0.002) balloon.height01 = smoother.step(0.0, dt) else balloon.height01 = 0.0
             } else {
-                val p = e.pacer
-                val t = (now - startElapsed).toDouble()
+                val t = session.at(now).toDouble()
                 val inhale = p.isInhale(t)
                 if (lastInhale != null && inhale != lastInhale) cue(inhale)
                 lastInhale = inhale
@@ -426,7 +400,7 @@ class MainActivity : Activity(), HrmClient.Listener {
                 balloon.pacerCycleOffset = p.cycleOffset(t)
                 balloon.pacerPhaseAt = { tt -> p.phase(tt) }
                 balloon.traceNowMs = t.toLong()
-                balloon.progress = (t / sessionMs).coerceIn(0.0, 1.0)   // the sunset is the session
+                balloon.progress = (t / session.lengthMs).coerceIn(0.0, 1.0)   // the sunset is the session
                 balloon.rising = !frozen && target - balloon.height01 > 0.01
                 if (!frozen) {
                     val h = smoother.step(target, dt)
@@ -446,12 +420,10 @@ class MainActivity : Activity(), HrmClient.Listener {
 
     // ---- session ----
 
-    private fun sessionNow() = SystemClock.elapsedRealtime() - startElapsed
-
     private fun mmss(ms: Long) = String.format(Locale.ROOT, "%02d:%02d", ms / 60_000, ms / 1000 % 60)
 
     private fun earnStar(now: Long) {
-        engine?.onStar(sessionNow())
+        session.onStar()
         settings.lifetimeStars++
         falling += now
         balloon.stars = starCounter.count
@@ -478,14 +450,12 @@ class MainActivity : Activity(), HrmClient.Listener {
 
     /** [estimate]: a search's height-and-sex start; the search begins there and ends there if it finds no peak. */
     private fun startSession(estimate: RfEstimate?) {
-        if (engine != null) return   // a second start (two stacked estimate dialogs) would orphan the running session
-        val startRate = estimate?.rateBpm ?: settings.rateBpm
-        sessionSearch = settings.rfSearch
-        sessionMs = settings.lengthMs(sessionSearch)
+        if (session.running) return   // a second start (two stacked estimate dialogs) would orphan the running session
+        val search = settings.rfSearch
         val now = OffsetDateTime.now()
-        csvName = if (settings.saveCsv) "hrv_" + now.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.ROOT)) + ".csv" else ""
-        val csv = if (!settings.saveCsv) SessionCsvWriter(NULL_STREAM) else try {
-            SessionCsvWriter(MediaStoreCsv.open(this, csvName))
+        val csvName = if (settings.saveCsv) SessionController.csvName(now) else ""
+        val out = if (!settings.saveCsv) NULL_STREAM else try {
+            MediaStoreCsv.open(this, csvName)
         } catch (e: Exception) {
             AlertDialog.Builder(this).setMessage(R.string.csv_failed)
                 .setPositiveButton(R.string.ok, null).show()
@@ -494,23 +464,12 @@ class MainActivity : Activity(), HrmClient.Listener {
         val info = if (Build.VERSION.SDK_INT >= 33) packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
         else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, 0)
         val version = info.versionName ?: "?"
-        csvWriter = csv
-        csv.writeHeader(
-            SessionMeta(
-                version, settings.deviceAddress ?: "?", settings.deviceName, now.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
-                startRate, settings.inhaleFraction, settings.lengthLabel(sessionSearch), settings.floorBpm.toDouble(), settings.ceilingBpm.toDouble(),
-                estimate?.rateBpm,
-            ),
+        val setup = SessionSetup(
+            settings.rateBpm, estimate?.rateBpm, settings.inhaleFraction, settings.lengthMs(search), settings.lengthLabel(search),
+            settings.floorBpm.toDouble(), settings.ceilingBpm.toDouble(), settings.shapeGate, search,
+            version, settings.deviceAddress ?: "?", settings.deviceName,
         )
-        startElapsed = SystemClock.elapsedRealtime()
-        startWall = System.currentTimeMillis()
-        engine = SessionEngine(
-            SessionConfig(
-                startRate, settings.inhaleFraction, sessionMs, settings.floorBpm.toDouble(), settings.ceilingBpm.toDouble(),
-                settings.shapeGate, sessionSearch, if (estimate != null) RfSearch.START_SD_ESTIMATE else RfSearch.START_SD_NONE,
-            ),
-            csv,
-        )
+        session.start(setup, out, csvName, now)
         guardBack(true)
         smoother = Smoother(settings.responseMs)
         starCounter = StarCounter()
@@ -523,7 +482,7 @@ class MainActivity : Activity(), HrmClient.Listener {
         balloon.traceT = DoubleArray(0)
         balloon.traceHr = DoubleArray(0)
         balloon.forecast = null
-        balloon.pacerPeriodMs = 60_000 / startRate
+        balloon.pacerPeriodMs = 60_000 / setup.config().rateBpm
         balloon.inhaleFraction = settings.inhaleFraction
         target = 0.0
         frozen = false
@@ -536,7 +495,6 @@ class MainActivity : Activity(), HrmClient.Listener {
         ranksButton.visibility = View.GONE
         settingsButton.visibility = View.GONE
         showControls()   // visible for the first few seconds so the reveal gesture is learned
-        sessionEstimate = estimate?.rateBpm
         estimate?.let { Toast.makeText(this, fmt(if (it.extrapolated) R.string.rf_estimate_outside else R.string.rf_estimate_start, it.rateBpm), Toast.LENGTH_LONG).show() }
     }
 
@@ -579,10 +537,9 @@ class MainActivity : Activity(), HrmClient.Listener {
     }
 
     /** [cue] = long vibration: Stop button and timer end, not a session cut short by leaving the app. */
-    private fun stopSession(cue: Boolean, endAtMs: Long = sessionNow()) {
-        val e = engine ?: return
-        val (outcome, saved) = save(e, e.stop(endAtMs), endAtMs)
-        engine = null
+    private fun stopSession(cue: Boolean, endAtMs: Long = session.now()) {
+        val r = session.stop(settings.rateBpm, endAtMs) ?: return
+        val outcome = r.outcome
         guardBack(false)
         frozen = false
         target = 0.0
@@ -598,28 +555,15 @@ class MainActivity : Activity(), HrmClient.Listener {
         if (settings.rfSearch) settings.rfSearch = false
         outcome.offerTenths?.let { settings.lastRfTenths = it; settings.lastRfNoPeak = outcome.kind == SessionRecord.KIND_RF_NO_PEAK }
         styleStart()
-        if (!saved) Toast.makeText(this, R.string.session_save_failed, Toast.LENGTH_LONG).show()
-        if (csvWriter?.failed == true) Toast.makeText(this, R.string.csv_stopped_early, Toast.LENGTH_LONG).show()
-        else if (csvName.isNotEmpty()) Toast.makeText(this, getString(R.string.csv_saved, csvName), Toast.LENGTH_LONG).show()
+        if (!r.saved) Toast.makeText(this, R.string.session_save_failed, Toast.LENGTH_LONG).show()
+        if (r.csvFailed) Toast.makeText(this, R.string.csv_stopped_early, Toast.LENGTH_LONG).show()
+        else if (r.csvName.isNotEmpty()) Toast.makeText(this, getString(R.string.csv_saved, r.csvName), Toast.LENGTH_LONG).show()
         if (foreground && !balloon.reducedMotion) {   // reduced motion: the smoother descent and the plain wait, as before
             landingFrom = balloon.height01
             landingAt = SystemClock.elapsedRealtime()
         }
         main.postDelayed(landing, if (foreground) Landing.durationMs(landingFrom, balloon.reducedMotion) else 0)
         if (!foreground) closeIdleLink()   // the session ended while you were away
-    }
-
-    /**
-     * Writes the session's history row as it stands at [endAtMs]: on leaving the app, so that a session survives the app
-     * being swiped away or killed, and at the end, when the later row replaces the earlier one
-     * (SessionHistory.parse). Returns the outcome and whether the row was written; stopSession shows a toast when it was not.
-     */
-    private fun save(e: SessionEngine, summary: Summary, endAtMs: Long): Pair<SessionOutcome, Boolean> {
-        val finalRate = e.pacer.rateAt(endAtMs.toDouble())   // exclude any change still waiting for the next inhale
-        val outcome = sessionOutcome(sessionSearch, finalRate, settings.rateBpm, summary.rfBest, summary.rfConverged, summary.rfNoPeak, summary.rfProbes)
-        val record = SessionRecord.of(startWall, summary, outcome, sessionSearch, sessionEstimate)
-        val store = SessionStore(filesDir)
-        return outcome to store.checkpoint(record)
     }
 
     private fun cue(inhale: Boolean) {
@@ -706,7 +650,7 @@ class MainActivity : Activity(), HrmClient.Listener {
         link = Link.CONNECTING
         renderStatus()
         client.connect(address)
-        if (!foreground && engine == null) closeIdleLink()   // connected in the background (Bluetooth or permission granted while away)
+        if (!foreground && !session.running) closeIdleLink()   // connected in the background (Bluetooth or permission granted while away)
     }
 
     private fun pick() {
@@ -743,7 +687,7 @@ class MainActivity : Activity(), HrmClient.Listener {
         latestHr = null
         link = if (connected) Link.CONNECTED else Link.CONNECTING
         connectedAt = if (connected) SystemClock.elapsedRealtime() else 0L
-        engine?.onLink(connected, sessionNow())
+        session.onLink(connected)
         renderStatus()
     }
 
@@ -755,7 +699,7 @@ class MainActivity : Activity(), HrmClient.Listener {
         latestHr = packet.hrBpm
         lastHrAt = nowMs
         if (packet.rr1024.isNotEmpty()) lastRrAt = nowMs
-        if (nowMs >= startElapsed) engine?.onPacket(nowMs - startElapsed, packet)   // captured while the CSV was opening: before t = 0
+        session.onPacket(nowMs, packet)
     }
 
     private companion object {
