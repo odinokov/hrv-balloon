@@ -112,6 +112,7 @@ class MainActivity : Activity(), HrmClient.Listener {
     /** Rhythm, not swing, is holding the balloon down (with hysteresis); shown as the Steady label. */
     private var steady = false
     private var pendingResult: Long? = null
+    private var estimateDialog: AlertDialog? = null
     /** Foreground stop: when the landing began and the height it began from; -1 = no landing running. */
     private var landingAt = -1L
     private var landingFrom = 0.0
@@ -500,6 +501,7 @@ class MainActivity : Activity(), HrmClient.Listener {
 
     /** Asks height and sex each time a search starts (nothing stored); Skip starts at the current rate. */
     private fun askEstimate(onStart: (RfEstimate?) -> Unit) {
+        if (estimateDialog?.isShowing == true) return   // one at a time: a second Start would stack another over it
         val ui = SettingsWidgets(this, main)
         val height = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
@@ -524,6 +526,7 @@ class MainActivity : Activity(), HrmClient.Listener {
             .setNeutralButton(R.string.skip) { _, _ -> onStart(null) }
             .setNegativeButton(R.string.cancel, null)
             .show()
+        estimateDialog = dialog
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val cm = height.text.toString().replace(',', '.').toDoubleOrNull()
             val chosen = sex
