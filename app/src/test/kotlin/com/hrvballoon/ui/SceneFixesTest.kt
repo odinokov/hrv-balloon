@@ -94,4 +94,12 @@ class SceneFixesTest {
     @Test fun withMotionThereIsNoRabbitAtTheStart() {
         assertEquals(null, rabbitSpan(scene.render(state(reduced = false, timeMs = 1_000))))
     }
+
+    // ---- far hill ----
+
+    @Test fun theFarHillsFirstDrawSpreadsOverTheUnitIntervalAcrossSeeds() {
+        val first = (1L..99L).map { PixelScene.sceneRandom(it).nextDouble() }   // the value that becomes the far hill's wave factor
+        assertTrue("span ${first.max() - first.min()}", first.max() - first.min() > 0.9)
+        for (d in 0 until 10) assertTrue("decile $d empty", first.any { (it * 10).toInt() == d })
+    }
 }

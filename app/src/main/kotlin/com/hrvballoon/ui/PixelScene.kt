@@ -137,7 +137,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
     private var traceCentreMs = 0L
 
     init {
-        val rnd = Random(seed)
+        val rnd = sceneRandom(seed)
         // Sky pixels stay 0 in the background and are painted live (the gradient melts slowly and follows the sunset).
         paintHillLayer(rnd, lift = 0.24, amp = 0.045, body = HILL_FAR, crest = HILL_FAR_CREST)
         paintHillLayer(rnd, lift = 0.14, amp = 0.04, body = HILL_MID, crest = HILL_MID_CREST)
@@ -715,6 +715,9 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
     }
 
     companion object {
+        /** The scene's dice: the first draw is discarded because it is near-constant across seeds (0.72-0.73 for 1-99), which gave every far hill the same rhythm. */
+        internal fun sceneRandom(seed: Long) = Random(seed).also { it.nextDouble() }
+
         /** One status row with fixed padding, so wording changes never move the ceiling. */
         const val HUD_MARGIN = 16
         private const val ENVELOPE_H = 28
