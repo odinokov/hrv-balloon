@@ -535,12 +535,16 @@ class PixelSceneTest {
     }
 
     @Test fun skyDissolvesInSmallSteps() {
-        val a = scene.render(state(timeMs = 77_000).copy(progress = 0.50)).copyOf()
-        val b = scene.render(state(timeMs = 77_000).copy(progress = 0.53))
-        var maxDelta = 0
-        for (i in a.indices) if (a[i] != b[i] && i / scene.w in PixelScene.HUD_MARGIN until 90 && i % scene.w < 40)   // left of the sun, whose own glow steps between sky stops as it sinks
-            for (sh in intArrayOf(16, 8, 0)) maxDelta = maxOf(maxDelta, Math.abs((a[i] shr sh and 0xFF) - (b[i] shr sh and 0xFF)))
-        assertTrue("maxDelta=$maxDelta", maxDelta in 1..28)
+        // Full width where the sun is clamped (set), so only the dusk phase moves. While it still sinks, the sky's warm halo around it
+        // shifts and flips the dither between ramp stops 31-46 apart (x 79-159, rows 68-89 with seed 7), so only the left 40 columns are compared.
+        for ((p0, p1, maxX) in listOf(Triple(0.90, 0.93, scene.w), Triple(0.50, 0.53, 40))) {
+            val a = scene.render(state(timeMs = 77_000).copy(progress = p0)).copyOf()
+            val b = scene.render(state(timeMs = 77_000).copy(progress = p1))
+            var maxDelta = 0
+            for (i in a.indices) if (a[i] != b[i] && i / scene.w in PixelScene.HUD_MARGIN until 90 && i % scene.w < maxX)
+                for (sh in intArrayOf(16, 8, 0)) maxDelta = maxOf(maxDelta, Math.abs((a[i] shr sh and 0xFF) - (b[i] shr sh and 0xFF)))
+            assertTrue("progress $p0: maxDelta=$maxDelta", maxDelta in 1..28)
+        }
     }
 
     @Test fun aRabbitUnderADescendingBalloonEscapes() {
