@@ -451,8 +451,11 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         val left = bx - balloon.w / 2
 
         val hw = (10 * (1 - 0.65 * s.height01)).roundToInt()
-        for (x in bx - hw..bx + hw) put(x, groundY + 1, SHADOW)
-        for (x in bx - hw + 3..bx + hw - 3) put(x, groundY + 2, SHADOW)
+        // Full to 0.10 of the height, dithered out by 0.30 (indexed by the offset from the balloon, so it never crawls with the sway), tinted like the ground.
+        val kept = ((SHADOW_GONE - s.height01) / (SHADOW_GONE - SHADOW_FULL) * 16).coerceAtMost(16.0)
+        for (row in 0..1) for (x in bx - hw + 3 * row..bx + hw - 3 * row) {
+            if (kept > BAYER[(row and 3) * 4 + (kotlin.math.abs(x - bx) and 3)]) putTinted(x, groundY + 1 + row, SHADOW)
+        }
 
         // Squash at contact, then briefly stretch with the recoil. Only the envelope is resampled;
         // its mouth, ropes and basket remain on their original pixel grid.
@@ -714,6 +717,8 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         private const val HR_SPAN = 30.0
         /** The sun is fully behind the skyline at this share of the session (about 13 of 15 minutes). */
         private const val SUNSET_END = 0.87
+        private const val SHADOW_FULL = 0.10
+        private const val SHADOW_GONE = 0.30
         private const val STARS_FROM = 0.55
         private const val STARS_SPAN = 0.25
         private val BAYER = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)

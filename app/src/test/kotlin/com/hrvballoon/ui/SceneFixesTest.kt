@@ -34,4 +34,41 @@ class SceneFixesTest {
         }
         assertEquals(high, lower)
     }
+
+    // ---- balloon shadow ----
+
+    private val scene = PixelScene(160, 284)
+    private val bx = 67   // reduced motion: the balloon rests at 0.42 w
+
+    /** Shadow pixels as (dx from the balloon axis, row below the ground line): where the frame differs from the same frame with the balloon too high to shadow. */
+    private fun shadow(height: Double, progress: Double = 0.0): Set<Pair<Int, Int>> {
+        val px = scene.render(state(height, progress, reduced = true)).copyOf()
+        val ref = scene.render(state(1.0, progress, reduced = true))
+        return (1..2).flatMap { dy -> (0 until 160).filter { px[(scene.groundY + dy) * 160 + it] != ref[(scene.groundY + dy) * 160 + it] }.map { (it - bx) to dy } }.toSet()
+    }
+
+    @Test fun balloonShadowFadesWithHeightAndStaysAnchoredToTheBalloon() {
+        assertEquals(36, shadow(0.0).size)   // full: 21 px + 15 px
+        val heights = listOf(0.0, 0.05, 0.10, 0.12, 0.15, 0.2, 0.25, 0.29, 0.3, 0.5, 1.0)
+        val sets = heights.map { shadow(it) }
+        for (i in 1 until sets.size) assertTrue("h=${heights[i]}", sets[i - 1].containsAll(sets[i]))
+        assertEquals(32, sets[2].size)                                   // full up to 0.10: the whole line at its width (hw 9)
+        assertTrue(sets[5].size in 1 until 32)                           // 0.2: dithered thinner than the line it would be
+        assertTrue(sets[4].size < sets[2].size)
+        for (i in heights.indices) if (heights[i] >= 0.3) assertTrue("h=${heights[i]}", sets[i].isEmpty())
+        for (set in sets) for ((dx, dy) in set) assertTrue("no mirror of ($dx,$dy)", (-dx to dy) in set)
+    }
+
+    @Test fun balloonShadowIsNeverLighterThanTheGroundAtAnyDuskPhase() {
+        fun lum(c: Int) = (c shr 16 and 0xFF) * 299 + (c shr 8 and 0xFF) * 587 + (c and 0xFF) * 114
+        for (k in 0 until Palette.PHASES) {
+            val progress = k / (Palette.PHASES - 1.0)
+            val px = scene.render(state(0.0, progress, reduced = true)).copyOf()
+            val ref = scene.render(state(1.0, progress, reduced = true))
+            for (dy in 1..2) for (dx in -(10 - 3 * (dy - 1))..(10 - 3 * (dy - 1))) {
+                val i = (scene.groundY + dy) * 160 + bx + dx
+                assertTrue("phase $k at ($dx,$dy)", lum(px[i]) <= lum(ref[i]))
+            }
+        }
+    }
 }
