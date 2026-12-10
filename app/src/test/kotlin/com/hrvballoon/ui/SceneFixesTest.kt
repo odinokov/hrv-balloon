@@ -102,4 +102,10 @@ class SceneFixesTest {
         assertTrue("span ${first.max() - first.min()}", first.max() - first.min() > 0.9)
         for (d in 0 until 10) assertTrue("decile $d empty", first.any { (it * 10).toInt() == d })
     }
+
+    @Test fun theSceneBuildsItsHillsFromTheSceneRandom() {
+        val px = PixelScene(160, 284, 7).render(state(progress = 0.0, reduced = true))
+        val crest = listOf(0, 20, 40, 60, 80, 100, 120, 140, 159).map { x -> (0 until 284).firstOrNull { px[it * 160 + x] == Palette.HILL_FAR_CREST } ?: -1 }
+        assertEquals(listOf(156, 154, 164, 169, 164, 153, 154, 155, 154), crest)   // seed 7: pinned; reverting init to Random(seed) moves them
+    }
 }
