@@ -71,4 +71,27 @@ class SceneFixesTest {
             }
         }
     }
+
+    // ---- one still rabbit under reduced motion ----
+
+    private fun rabbitSpan(px: IntArray): IntRange? {
+        val xs = px.indices.filter { px[it] == Palette.RABBIT && it / 160 in scene.groundY - 1..scene.groundY + 4 }.map { it % 160 }
+        return if (xs.isEmpty()) null else xs.min()..xs.max()
+    }
+
+    @Test fun reducedMotionSeatsOneStillRabbitOnTheMeadow() {
+        val a = scene.render(state(reduced = true, timeMs = 1_000)).copyOf()
+        assertTrue("a rabbit is visible", rabbitSpan(a) != null)
+        assertTrue(a.contentEquals(scene.render(state(reduced = true, timeMs = 60_000))))
+        val spans = (1L..99L).map { seed ->
+            rabbitSpan(PixelScene(160, 284, seed).render(state(reduced = true, timeMs = 1_000))).also { assertTrue("seed $seed", it != null) }!!
+        }
+        for ((i, r) in spans.withIndex()) assertTrue("seed ${i + 1} at $r", r.last < 47 || r.first > 87)   // clear of the balloon column (0.42 w +- 20)
+        for ((i, r) in spans.withIndex()) assertTrue("seed ${i + 1} at $r", r.first >= 0 && r.last < 160 - 11)
+        assertTrue("distinct x: ${spans.map { it.first }.toSet().size}", spans.map { it.first }.toSet().size >= 30)
+    }
+
+    @Test fun withMotionThereIsNoRabbitAtTheStart() {
+        assertEquals(null, rabbitSpan(scene.render(state(reduced = false, timeMs = 1_000))))
+    }
 }

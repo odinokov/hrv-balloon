@@ -127,6 +127,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
     private val rabbitSeed = seed
     private val rabbits = mutableListOf(Rabbit(Random(seed xor 0x5A5A), w, shy = false), Rabbit(Random(seed xor 0xA5A5), w, shy = true))
     internal val rabbitCount get() = rabbits.size
+    private val stillRabbit = seatStillRabbit(seed)
     private val skyStars: List<IntArray>
     private val waveOffset = IntArray(w)
     private var phaseK = 0
@@ -149,6 +150,17 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         skyStars = loneStars(rnd)
     }
 
+    /** The still rabbit: a splitmix64 hash of the seed (not a Random draw: the first draws are near-constant across seeds) picks its x, clear of the balloon column and the pacer bar, and its facing. */
+    private fun seatStillRabbit(seed: Long): Rabbit {
+        var z = seed - 7046029254386353131L
+        z = (z xor (z ushr 30)) * -4658895280553007687L
+        z = (z xor (z ushr 27)) * -7723592293110705685L
+        z = z xor (z ushr 31)
+        val bx = (w * 0.42).roundToInt()
+        val free = (2..w - 17).filter { it + 5 < bx - 20 || it > bx + 20 }
+        return Rabbit(Random(0), w, shy = false).also { it.sitStill(free[Math.floorMod(z, free.size.toLong()).toInt()], if (z ushr 40 and 1L == 0L) 1 else -1) }
+    }
+
     fun basketBottomY(height01: Double) = groundY - 1 - (height01 * (groundY - 1 - topMargin - balloon.h)).roundToInt()
 
     /** Returns the scene's reused framebuffer — valid until the next call; copy it if you need to keep it. */
@@ -169,6 +181,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
             if (descending) r.fleeFrom(balloonXNow(s), ambient)
             r.draw(this, groundY + 4)
         }
+        if (s.reducedMotion) stillRabbit.draw(this, groundY + 4)   // the clock is 0, so the others stay hidden; one sits instead
         if (s.running) drawTrace(s)
         drawStars(s)
         if (s.frozen) for (i in frame.indices) frame[i] = grey(frame[i])

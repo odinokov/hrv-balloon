@@ -38,6 +38,9 @@ internal class Rabbit(private val dice: Random, private val w: Int, private val 
         runOn(now)
     }
 
+    /** Reduced motion: sits at [at] facing [dir] for good (never updated, so it draws no dice). */
+    fun sitStill(at: Int, dir: Int) { state = SIT; x = at.toDouble(); facing = dir }
+
     fun update(now: Long, starX: Int?) {
         if (last == Long.MIN_VALUE) { last = now; until = now + wait(); return }
         val dt = (now - last).coerceIn(0, 250)
