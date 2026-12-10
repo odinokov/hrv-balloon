@@ -275,7 +275,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
             if (x !in 0 until w || y !in 0 until h || background[y * w + x] != 0) continue
             val d2 = dx * dx + dy * dy
             val low = phaseAt(x, y) >= PHASES / 2
-            val b = BAYER[(y and 3) * 4 + (x and 3)]
+            val b = BAYER[(kotlin.math.abs(dy) and 3) * 4 + (kotlin.math.abs(dx) and 3)]   // by mirrored offset: symmetric, and fixed as the sun sinks
             val c = when {
                 d2 <= (r - 1) * (r - 1) -> if (low) SUN_LOW else SUN
                 d2 <= r * r -> if (low) SUN_LOW_RIM else SUN_RIM
