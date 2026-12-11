@@ -45,6 +45,12 @@ android {
         }
     }
 
+    // F-Droid rejects the signed dependency metadata block (0x504b4453) that AGP adds by default
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
