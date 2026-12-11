@@ -1,0 +1,2 @@
+* Forest: the band between the hills and the meadow is now a forest in three depth rows, lit from the setting sun, with trunks at the meadow edge.
+* F-Droid: listing files and a build change so F-Droid can check the APK against this release.

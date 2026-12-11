@@ -1,0 +1,14 @@
+A resonance-breathing and HRV-biofeedback trainer. A pixel-art hot-air balloon rises when your heart rate swings in time with your breath, read beat by beat from a Bluetooth chest strap.
+
+Slow breathing at about six breaths a minute is a well-studied way to ease stress. HRV Balloon paces the breath with a visual bar and haptic cues, shows what the heart does with it, and turns the swing into lift. Fifteen minutes, one sunset.
+
+* Any strap with RR intervals: Polar H10 or any Bluetooth LE strap with the standard Heart Rate Service and RR data.
+* Pacer: a bar fills over the inhale and empties over the exhale; haptic cues mark each breath.
+* Balloon and stars: the clean, pacer-locked swing of your heart rate lifts the balloon; a star falls in each 10 s window at the ceiling.
+* Ranks and trend: past sessions ranked by stars, and a daily coherence trend over 7 days to a year.
+* Find my resonance rate: one session that searches for the breathing rate where your swing is largest.
+* Trace: the last 30 s of beat-to-beat heart rate over the breath bands.
+
+Privacy: no account, no cloud, no internet permission. History stays in app-private storage; an optional CSV of every beat goes to Download/HRV.
+
+Needs Android 12 or newer and a chest strap. A personal project, not a medical device: the swing needs a regular sinus rhythm, so with atrial fibrillation, frequent ectopic beats or a pacemaker-driven rhythm the readings mean little. See the README for the evidence and its limits.
