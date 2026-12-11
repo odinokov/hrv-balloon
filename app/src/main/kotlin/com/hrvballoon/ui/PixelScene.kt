@@ -267,24 +267,30 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
     internal val sunX get() = (w * 0.78).toInt()
     private val sunR get() = maxOf(5, h / 40)
 
-    /** A sun's width above the highest crest under it at the start of the session; fully behind the skyline at [SUNSET_END] of it. */
-    private fun sunY(progress: Double): Int {
+    /** The sun's centre row, not rounded: a sun's width above the highest crest under it at the start of the session, fully behind the skyline at [SUNSET_END] of it. */
+    internal fun sunY(progress: Double): Double {
         val r = sunR
         val crests = (sunX - r..sunX + r).map { skyline[it.coerceIn(0, w - 1)] }
         val y0 = maxOf(crests.min() - r - 10, HUD_MARGIN + r + 1)
-        return (y0 + (crests.max() + r + 1 - y0) * (progress / SUNSET_END).coerceIn(0.0, 1.0)).roundToInt()
+        return (y0 + (crests.max() + r + 1 - y0) * (progress / SUNSET_END).coerceIn(0.0, 1.0))
     }
 
-    /** The disc with a thin rim and a dithered glow, on sky pixels only, so the ridges hide it as it sets; it reddens as it drops. */
+    /**
+     * The disc with a thin rim and a dithered glow, on sky pixels only, so the ridges hide it as it sets; it reddens as it drops.
+     * Between two whole rows each pixel is drawn as if the sun stood on the upper or the lower one, by ordered dither of the
+     * fraction (as the dusk phases dissolve), so the sun slides down a few pixels at a time instead of jumping a row.
+     */
     private fun drawSun(progress: Double) {
         if (progress > SUNSET_END + 0.1) return
         val r = sunR
         val cx = sunX
-        val cy = sunY(progress)
-        for (dy in -r - 5..r + 5) for (dx in -r - 5..r + 5) {
+        val pos = sunY(progress)
+        val row = pos.toInt()
+        val level = ((pos - row) * 16).roundToInt()   // 0..16: how many dither steps of the way to the next row
+        for (y in row - r - 5..row + r + 6) for (dx in -r - 5..r + 5) {
             val x = cx + dx
-            val y = cy + dy
             if (x !in 0 until w || y !in 0 until h || background[y * w + x] != 0) continue
+            val dy = y - if (level > BAYER[(y and 3) * 4 + (x and 3)]) row + 1 else row
             val d2 = dx * dx + dy * dy
             val low = phaseAt(x, y) >= PHASES / 2
             val b = BAYER[(kotlin.math.abs(dy) and 3) * 4 + (kotlin.math.abs(dx) and 3)]   // by mirrored offset: symmetric, and fixed as the sun sinks

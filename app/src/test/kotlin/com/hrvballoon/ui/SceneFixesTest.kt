@@ -23,7 +23,8 @@ class SceneFixesTest {
 
     @Test fun sunGlowIsMirrorSymmetricAboutTheDiscAndKeepsItsPatternAsTheSunSinks() {
         val (high, rowHigh) = glowOffsets(0.0)
-        val (lower, rowLower) = glowOffsets(0.1)
+        val travel = PixelScene(160, 284).let { it.sunY(0.87) - it.sunY(0.0) }   // the sun slides between rows, so look at one that is on a whole row
+        val (lower, rowLower) = glowOffsets(0.87 * 4 / travel)
         assertTrue("the sun moved: $rowHigh vs $rowLower", rowLower - rowHigh >= 3)
         for (g in listOf(high, lower)) {
             assertTrue("glow=${g.size}", g.size > 20)
