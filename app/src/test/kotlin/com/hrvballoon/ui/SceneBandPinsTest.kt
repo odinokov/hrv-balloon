@@ -10,9 +10,6 @@ import java.util.zip.CRC32
  * so do the clouds and lone stars, which continue the scene's random stream after the landscape.
  */
 class SceneBandPinsTest {
-    /** The landscape layer before the dusk tint: 0 is sky, otherwise ARGB. */
-    private fun PixelScene.landscape() = PixelScene::class.java.getDeclaredField("background").apply { isAccessible = true }.get(this) as IntArray
-
     /** CRC32 of the big-endian ARGB ints of [rows], row-major (the same bytes the harness hashes in Python). */
     private fun crc(px: IntArray, w: Int, rows: Iterable<Int>): Long {
         val buf = ByteBuffer.allocate(4 * w * rows.count())
@@ -30,12 +27,11 @@ class SceneBandPinsTest {
         for ((w, h, seed, bandTop, hash) in cases.map { c -> c.map { it.toLong() } }) {
             val scene = PixelScene(w.toInt(), h.toInt(), seed)
             val rows = (0 until bandTop.toInt()) + (scene.groundY + 1 until h.toInt())
-            assertEquals("${w}x$h seed $seed", hash, crc(scene.landscape(), w.toInt(), rows))
+            assertEquals("${w}x$h seed $seed", hash, crc(scene.background, w.toInt(), rows))
         }
     }
 
-    private fun PixelScene.stars() = (PixelScene::class.java.getDeclaredField("skyStars").apply { isAccessible = true }.get(this) as List<*>)
-        .joinToString(" ") { (it as IntArray).joinToString(",") }
+    private fun PixelScene.stars() = skyStars.joinToString(" ") { it.joinToString(",") }
 
     @Test fun cloudsAndLoneStarsOfSeed7StayWhereTheyWere() {
         val s160 = PixelScene(160, 284, 7)
@@ -50,13 +46,13 @@ class SceneBandPinsTest {
         assertEquals("54,69,2347,1647 44,37,1658,1623 33,90,1876,611 93,82,3273,3008 7,142,3406,2989 155,136,2614,1605 55,32,3411,1101 81,140,2225,904 83,101,3269,736 37,74,2684,33 67,120,3489,3147 6,38,2639,2449 142,22,2020,622 107,133,3216,3410", s180.stars())
     }
 
-    /** The whole layer equals the sunlit-edge forest sketch (rnd/tree-sketches/sunlit_edge.py through its harness), hashed the same way. */
+    /** The whole layer equals the sunlit-edge forest sketch (the sketch module, drawn by its Python harness), hashed the same way. */
     @Test fun theWholeLayerIsTheSunlitEdgeSketch() {
         val expected = listOf(0x49492C3DL, 0xFCB4BE3DL, 0xB743ADDFL, 0x20A00FBFL)
         for ((c, hash) in cases.zip(expected)) {
             val (w, h, seed) = c
             val scene = PixelScene(w.toInt(), h.toInt(), seed.toLong())
-            assertEquals("${w}x$h seed $seed", hash, crc(scene.landscape(), w.toInt(), 0 until h.toInt()))
+            assertEquals("${w}x$h seed $seed", hash, crc(scene.background, w.toInt(), 0 until h.toInt()))
         }
     }
 }

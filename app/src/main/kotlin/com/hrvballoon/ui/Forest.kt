@@ -20,7 +20,7 @@ internal class StateRandom(seed: Long) : Random(0) {
         return (state ushr (48 - bits)).toInt()
     }
 
-    /** A stream of its own: this one's state XOR a constant, first draw dropped (near-constant for small seeds). */
+    /** A stream of its own: this one's state XOR an arbitrary fixed constant (it only has to differ from 0 and stay as it is, the forests depend on it), first draw dropped (near-constant for small seeds). The forest's layout depends on this stream's position after the flowers. */
     fun derive() = StateRandom(0).also { it.state = (state xor 0x2F6E2B1A94C7L) and MASK; it.nextDouble() }
 
     private companion object {
@@ -34,7 +34,7 @@ internal class StateRandom(seed: Long) : Random(0) {
  * front standing on trunks over a dark floor), lit on the side that faces the sun. Painted into [bg] (the landscape
  * layer, 0 = sky) from the stream [rnd]; [top] is the ridge line (rounded) that sets the band's height.
  */
-internal class Forest(private val w: Int, private val groundY: Int, private val top: IntArray, private val bg: IntArray, private val rnd: Random) {
+internal class Forest(private val w: Int, private val groundY: Int, private val sunX: Int, private val top: IntArray, private val bg: IntArray, private val rnd: Random) {
     /** A crown: [rows] pixel rows from row [y0], each centred in the [wide] columns from [x0]; [cx] is its centre column. */
     private class Crown(val cx: Int, val x0: Int, val y0: Int, val wide: Int, val rows: IntArray) {
         fun has(x: Int, y: Int): Boolean {
@@ -49,7 +49,6 @@ internal class Forest(private val w: Int, private val groundY: Int, private val 
 
     private val canvas = IntArray(bg.size)   // the forest before the final pass; 0 = not touched
     private val h = bg.size / w
-    private val sunX = (w * 0.78).toInt()
 
     /** The forest stands on the grass line, so only [force] (the trunk contact shadows) may paint it. */
     private fun put(x: Int, y: Int, c: Int, force: Boolean = false) {

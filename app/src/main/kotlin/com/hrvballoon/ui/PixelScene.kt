@@ -22,10 +22,8 @@ import com.hrvballoon.ui.Palette.GRASS_LIGHT
 import com.hrvballoon.ui.Palette.GROUND
 import com.hrvballoon.ui.Palette.GROUND_DARK
 import com.hrvballoon.ui.Palette.GROUND_DOT
-import com.hrvballoon.ui.Palette.HILL
 import com.hrvballoon.ui.Palette.HILL_FAR
 import com.hrvballoon.ui.Palette.HILL_FAR_CREST
-import com.hrvballoon.ui.Palette.HILL_LIGHT
 import com.hrvballoon.ui.Palette.HILL_MID
 import com.hrvballoon.ui.Palette.HILL_MID_CREST
 import com.hrvballoon.ui.Palette.HUD_TEXT
@@ -116,7 +114,8 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
 
     /** Sky rows reserved above the ceiling; the status band has a fixed height. */
     var topMargin = 6
-    private val background = IntArray(w * h)
+    /** The landscape layer before the dusk tint: 0 is sky, otherwise ARGB. */
+    internal val background = IntArray(w * h)
     private val backgrounds: Array<IntArray>
     private val skyline: IntArray
     private val frame = IntArray(w * h)
@@ -126,7 +125,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
     private val rabbits = mutableListOf(Rabbit(Random(seed xor 0x5A5A), w, shy = false), Rabbit(Random(seed xor 0xA5A5), w, shy = true))
     internal val rabbitCount get() = rabbits.size
     private val stillRabbit = seatStillRabbit(seed)
-    private val skyStars: List<IntArray>
+    internal val skyStars: List<IntArray>
     private val waveOffset = IntArray(w)
     private var phaseK = 0
     private var phaseFrac = 0.0
@@ -143,7 +142,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         skipTreeDraws(rnd)
         paintGround(rnd)
         paintFlowers(rnd)
-        Forest(w, groundY, IntArray(w) { ridge[it].roundToInt() }, background, rnd.derive()).paint()   // the forest has its own stream, so clouds and stars stay put
+        Forest(w, groundY, sunX, IntArray(w) { ridge[it].roundToInt() }, background, rnd.derive()).paint()   // the forest has its own stream, so clouds and stars stay put
         backgrounds = Array(PHASES) { k -> IntArray(w * h) { i -> if (background[i] == 0 || k == 0) background[i] else dusk(background[i], k) } }
         skyline = IntArray(w) { x -> (0 until h).firstOrNull { background[it * w + x] != 0 } ?: h }
         clouds = List(8) { Cloud.random(rnd, w, groundY, it % 4) }
@@ -265,7 +264,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         }
     }
 
-    private val sunX get() = (w * 0.78).toInt()
+    internal val sunX get() = (w * 0.78).toInt()
     private val sunR get() = maxOf(5, h / 40)
 
     /** A sun's width above the highest crest under it at the start of the session; fully behind the skyline at [SUNSET_END] of it. */
