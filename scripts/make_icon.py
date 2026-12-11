@@ -3,6 +3,11 @@
 
 Writes res/drawable/ic_launcher_{background,foreground,monochrome}.xml and res/mipmap-anydpi-v26/ic_launcher.xml,
 plus a masked preview PNG when a path is given as the first argument.
+
+    python3 scripts/make_icon.py --store fastlane/metadata/android/en-US/images/icon.png
+
+writes the 512x512 store icon instead (and still the launcher files): the same art, unmasked, at 19x (27 px = 513, the last
+column and row dropped), so every art pixel stays a whole block.
 """
 import os, struct, sys, zlib
 
@@ -94,7 +99,27 @@ with open(f'{R}/mipmap-anydpi-v26/ic_launcher.xml', 'w') as f:
             '    <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>\n'
             '</adaptive-icon>\n')
 
-if len(sys.argv) > 1:   # preview: circular mask over the central 72 dp, 6× nearest-neighbour
+def write_png(path, W, raw):
+    def chunk(t, b):
+        return struct.pack('>I', len(b)) + t + b + struct.pack('>I', zlib.crc32(t + b) & 0xffffffff)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, 'wb') as f:
+        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', W, W, 8, 2, 0, 0, 0))
+                + chunk(b'IDAT', zlib.compress(bytes(raw), 9)) + chunk(b'IEND', b''))
+
+def rgb(c):
+    return bytes(int(c[i:i + 2], 16) for i in (1, 3, 5))
+
+if len(sys.argv) > 2 and sys.argv[1] == '--store':   # store icon: no mask, so no dark corners
+    S, W = 19, 512
+    raw = bytearray()
+    for py in range(W):
+        raw += b'\x00'
+        for px in range(W):
+            cell = (px // S, py // S)
+            raw += rgb(fg.get(cell) or bg[cell])
+    write_png(sys.argv[2], W, raw)
+elif len(sys.argv) > 1:   # preview: circular mask over the central 72 dp, 6x nearest-neighbour
     S = 6
     W = N * U * S
     raw = bytearray()
@@ -106,10 +131,5 @@ if len(sys.argv) > 1:   # preview: circular mask over the central 72 dp, 6× nea
                 raw += b'\x1e\x1e\x1e'
                 continue
             cell = (int(xd // U), int(yd // U))
-            c = fg.get(cell) or bg[cell]
-            raw += bytes(int(c[i:i + 2], 16) for i in (1, 3, 5))
-    def chunk(t, b):
-        return struct.pack('>I', len(b)) + t + b + struct.pack('>I', zlib.crc32(t + b) & 0xffffffff)
-    with open(sys.argv[1], 'wb') as f:
-        f.write(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', W, W, 8, 2, 0, 0, 0))
-                + chunk(b'IDAT', zlib.compress(bytes(raw), 9)) + chunk(b'IEND', b''))
+            raw += rgb(fg.get(cell) or bg[cell])
+    write_png(sys.argv[1], W, raw)
