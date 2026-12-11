@@ -49,4 +49,14 @@ class SceneBandPinsTest {
             s180.clouds.joinToString(" ") { "${it.x0},${it.y0}" })
         assertEquals("54,69,2347,1647 44,37,1658,1623 33,90,1876,611 93,82,3273,3008 7,142,3406,2989 155,136,2614,1605 55,32,3411,1101 81,140,2225,904 83,101,3269,736 37,74,2684,33 67,120,3489,3147 6,38,2639,2449 142,22,2020,622 107,133,3216,3410", s180.stars())
     }
+
+    /** The whole layer equals the sunlit-edge forest sketch (rnd/tree-sketches/sunlit_edge.py through its harness), hashed the same way. */
+    @Test fun theWholeLayerIsTheSunlitEdgeSketch() {
+        val expected = listOf(0x49492C3DL, 0xFCB4BE3DL, 0xB743ADDFL, 0x20A00FBFL)
+        for ((c, hash) in cases.zip(expected)) {
+            val (w, h, seed) = c
+            val scene = PixelScene(w.toInt(), h.toInt(), seed.toLong())
+            assertEquals("${w}x$h seed $seed", hash, crc(scene.landscape(), w.toInt(), 0 until h.toInt()))
+        }
+    }
 }

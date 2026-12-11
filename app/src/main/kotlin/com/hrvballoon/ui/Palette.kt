@@ -44,6 +44,8 @@ internal object Palette {
     const val HILL_LIGHT = 0xFF3B7A80.toInt()
     const val TREE = 0xFF1C3F4C.toInt()
     const val TREE_LIGHT = 0xFF25525C.toInt()
+    const val TREE_HAZE = 0xFF2F4B6A.toInt()    // back row of the forest: HILL toward the mid hills' purple
+    const val TREE_SHADE = 0xFF232F52.toInt()   // shadow side of the front crowns and trunks
     const val GROUND = 0xFF3F7D4A.toInt()
     const val GROUND_DOT = 0xFF5A9C58.toInt()
     const val GROUND_DARK = 0xFF2E5C3A.toInt()
@@ -96,7 +98,7 @@ internal object Palette {
     private val BASE = SKY_RAMP.flatMap { it.asList() }.toIntArray() + FLOWERS + intArrayOf(
         SUN, SUN_RIM, SUN_LOW, SUN_LOW_RIM, SUN_GLOW, STAR_SKY, STAR_SKY_DIM,
         CLOUD_NEAR, CLOUD_WHITE, CLOUD_SHADE, CLOUD_SUNLIT, CLOUD_OUTLINE, CLOUD_FAR, CLOUD_FAR_SHADE, FLOWER_HEART,
-        HILL_FAR, HILL_FAR_CREST, HILL_MID, HILL_MID_CREST, HILL, HILL_LIGHT, TREE, TREE_LIGHT,
+        HILL_FAR, HILL_FAR_CREST, HILL_MID, HILL_MID_CREST, HILL, HILL_LIGHT, TREE, TREE_LIGHT, TREE_HAZE, TREE_SHADE,
         GROUND, GROUND_DOT, GROUND_DARK, GRASS_LIGHT, SHADOW,
         CORAL, CORAL_LIGHT, CORAL_DARK, CREAM, CREAM_LIGHT, CREAM_DARK, WHITE, DARK, WICKER_A, WICKER_B, FLAME_A, FLAME_B, RABBIT, RABBIT_DARK,
         STAR, STAR_DARK, PANEL, PANEL_EDGE, PANEL_INHALE, TRACE, TRACE_DIM, PACER_FRAME, PACER_BG, PACER_IN, PACER_OUT,

@@ -52,8 +52,6 @@ import com.hrvballoon.ui.Palette.SUN_LOW_RIM
 import com.hrvballoon.ui.Palette.SUN_RIM
 import com.hrvballoon.ui.Palette.TRACE
 import com.hrvballoon.ui.Palette.TRACE_DIM
-import com.hrvballoon.ui.Palette.TREE
-import com.hrvballoon.ui.Palette.TREE_LIGHT
 import com.hrvballoon.ui.Palette.WHITE
 import com.hrvballoon.ui.Palette.WICKER_A
 import com.hrvballoon.ui.Palette.WICKER_B
@@ -109,7 +107,7 @@ class Hud(val dot: Int, val status: String, val timer: String = "", val lost: Li
 
 /**
  * Software framebuffer scene (~160 px wide), palette-only, no Android types: the View blits it with
- * nearest-neighbour scaling. Static layers (two rolling hill layers, treeline, tufted ground) are painted once and
+ * nearest-neighbour scaling. Static layers (two rolling hill layers, forest, tufted ground) are painted once and
  * kept in [PHASES] dusk tints; the sky, sun, lone stars, clouds, balloon, shadow, rabbits and pacer bar are
  * composited per frame. A session is one sunset: golden hour at 0, night at 1.
  */
@@ -141,9 +139,11 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         // Sky pixels stay 0 in the background and are painted live (the gradient melts slowly and follows the sunset).
         paintHillLayer(rnd, lift = 0.24, amp = 0.045, body = HILL_FAR, crest = HILL_FAR_CREST)
         paintHillLayer(rnd, lift = 0.14, amp = 0.04, body = HILL_MID, crest = HILL_MID_CREST)
-        paintHills(ridge(rnd, h * 0.07, groundY - h * 0.08), rnd)
+        val ridge = ridge(rnd, h * 0.07, groundY - h * 0.08)
+        skipTreeDraws(rnd)
         paintGround(rnd)
         paintFlowers(rnd)
+        Forest(w, groundY, IntArray(w) { ridge[it].roundToInt() }, background, rnd.derive()).paint()   // the forest has its own stream, so clouds and stars stay put
         backgrounds = Array(PHASES) { k -> IntArray(w * h) { i -> if (background[i] == 0 || k == 0) background[i] else dusk(background[i], k) } }
         skyline = IntArray(w) { x -> (0 until h).firstOrNull { background[it * w + x] != 0 } ?: h }
         clouds = List(8) { Cloud.random(rnd, w, groundY, it % 4) }
@@ -367,28 +367,17 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         }
     }
 
-    private fun paintHills(line: DoubleArray, rnd: Random) {
-        val top = IntArray(w) { line[it].roundToInt() }
-        for (x in 0 until w) {
-            bg(x, top[x], HILL_LIGHT)
-            for (y in top[x] + 1 until groundY) bg(x, y, HILL)
-        }
+    /** The 2.14 treeline is replaced by [Forest], but its draws stay, so ground dots, flowers, clouds and stars keep their places. */
+    private fun skipTreeDraws(rnd: Random) {
         var x = rnd.nextInt(4)
         while (x < w) {
-            tree(x, top[x], 2 + rnd.nextInt(2), rnd.nextInt(2) == 0)
+            rnd.nextInt(2); rnd.nextInt(2)
             x += 5 + rnd.nextInt(6)
         }
         x = rnd.nextInt(3)
         while (x < w) {
-            tree(x, groundY, 3 + rnd.nextInt(4), false)
+            rnd.nextInt(4)
             x += 3 + rnd.nextInt(4)
-        }
-    }
-
-    private fun tree(x: Int, baseY: Int, height: Int, light: Boolean) {
-        for (i in 0 until height) {
-            val half = (height - 1 - i) / 2
-            for (dx in -half..half) bg(x + dx, baseY - height + 1 + i, if (light) TREE_LIGHT else TREE)
         }
     }
 
@@ -716,7 +705,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
 
     companion object {
         /** The scene's dice: the first draw is discarded because it is near-constant across seeds (0.72-0.73 for 1-99), which gave every far hill the same rhythm. */
-        internal fun sceneRandom(seed: Long) = Random(seed).also { it.nextDouble() }
+        internal fun sceneRandom(seed: Long) = StateRandom(seed).also { it.nextDouble() }
 
         /** One status row with fixed padding, so wording changes never move the ceiling. */
         const val HUD_MARGIN = 16
