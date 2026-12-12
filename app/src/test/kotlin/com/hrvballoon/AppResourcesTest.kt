@@ -42,6 +42,14 @@ class AppResourcesTest {
         assertFalse(help.contains("valid signal"))
     }
 
+    @Test fun helpExplainsTheDottedBridgeInTheTraceParagraph() {
+        assertTrue(
+            TestText.strings.getValue("help_text").contains(
+                "the band at the right edge is the breath you are in. Dotted stretches join gaps where beats were missing.\n\n",
+            ),
+        )
+    }
+
     @Test fun helpOpensWithTheMedicalNotice() {
         assertTrue(
             TestText.strings.getValue("help_text").startsWith(
