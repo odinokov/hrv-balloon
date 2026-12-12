@@ -65,13 +65,17 @@ import kotlin.math.sqrt
 
 /**
  * [falling] holds the spawn times (scene clock) of stars still tumbling down; [stars] is the collected count.
- * The HR trace is in session time: [traceT]/[traceHr] beats, [traceNowMs] the right edge, pacer params for the inhale bands.
+ * The HR trace is in session time: [traceT]/[traceHr] beats, [traceBreak] flags a point that has a beat missing before it (the
+ * line leaves a gap there; a missing or short array reads as no break), [traceNowMs] the right edge, pacer params for the inhale bands.
  */
 data class SceneState(
     val height01: Double, val rising: Boolean, val pacerLevel: Double, val inhale: Boolean,
     val running: Boolean, val frozen: Boolean, val timeMs: Long,
     val stars: Int = 0, val falling: List<Long> = emptyList(),
     val traceT: DoubleArray = DoubleArray(0), val traceHr: DoubleArray = DoubleArray(0), val traceNowMs: Long = 0,
+    val traceBreak: BooleanArray = BooleanArray(0),
+    /** The point before the first trace point, once it has left the window (NaN: none): the left end of a bridge that is still scrolling off. */
+    val traceLeadT: Double = Double.NaN, val traceLeadHr: Double = Double.NaN,
     val pacerPeriodMs: Double = 0.0, val inhaleFraction: Double = 0.4, val pacerCycleOffset: Double = 0.0,
     /** Exact pacer phase at a session time, when the rate may have changed within the trace window. */
     val pacerPhaseAt: ((Double) -> Double)? = null,
@@ -551,13 +555,19 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
             val ta = s.traceT[beats[j]]
             val tb = s.traceT[beats[j + 1]]
             val wgt = if (tb > ta) ((t - ta) / (tb - ta)).coerceIn(0.0, 1.0) else 0.0
-            s.traceHr[beats[j]] + wgt * (s.traceHr[beats[j + 1]] - s.traceHr[beats[j]])
+            if (s.traceBreak.getOrElse(beats[j + 1]) { false } && t > ta && t < tb) Double.NaN   // a beat is missing in between: no data
+            else s.traceHr[beats[j]] + wgt * (s.traceHr[beats[j + 1]] - s.traceHr[beats[j]])
         }
+        // Runs of data between gaps: the kernel stays inside its run, so smoothing never blends across a break.
+        var run = 0
+        val runOf = IntArray(raw.size) { i -> if (raw[i].isNaN()) -1 else { if (i > 0 && raw[i - 1].isNaN()) run++; run } }
         val drawn = raw.size - radius   // samples 0 until drawn have a complete kernel
         val smooth = DoubleArray(drawn) { i ->
             var sum = 0.0
             var wsum = 0.0
+            if (raw[i].isNaN()) return@DoubleArray Double.NaN
             for (k in maxOf(0, i - radius)..i + radius) {
+                if (runOf[k] != runOf[i]) continue
                 val d = (k - i) * dt / SMOOTH_MS
                 val wgt = exp(-0.5 * d * d)
                 sum += wgt * raw[k]
@@ -567,7 +577,9 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         }
         // The vertical centre follows the median of what is drawn through a slow average, so the curve drifts rather
         // than hops when a beat enters or leaves the window. It restarts with the session clock.
-        val med = smooth.sorted()[smooth.size / 2]
+        val data = smooth.filter { !it.isNaN() }
+        if (data.isEmpty()) { traceCentre = Double.NaN; return }
+        val med = data.sorted()[data.size / 2]
         traceCentre = if (traceCentre.isNaN() || now < traceCentreMs) med
         else traceCentre + (med - traceCentre) * (1 - exp(-(now - traceCentreMs) / CENTRE_TAU_MS))
         traceCentreMs = s.traceNowMs
@@ -578,13 +590,45 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
             if (g < 0 || g > drawn - 1) { py = -1; continue }
             val i = g.toInt().coerceAtMost(drawn - 2)
             val v = smooth[i] + (g - i) * (smooth[i + 1] - smooth[i])
+            if (v.isNaN()) { py = -1; continue }   // in a gap, or between a run's end and the next gap
             val y = row(v)
             if (py >= 0) line(x - 1, py, x, y, TRACE) else put(x, y, TRACE)
             py = y
         }
+        // Dotted bridge over each break between two drawn runs: a dot on every 3rd grid sample, on the straight line from
+        // the end sample of the left run to the first of the right. The phase is the absolute grid index, so a dot keeps its
+        // session time and travels with the trace; counting from the run end would crawl as the end pixel quantizes.
+        fun bridge(gi: Int, vi: Double, gj: Int) {
+            if (gj + 1 < drawn && !smooth[gj + 1].isNaN()) for (m in k0 + gi + 1 until k0 + gj) {   // both sides need a drawn run
+                if (Math.floorMod(m, 3L) != 2L) continue
+                val x = kotlin.math.floor(x1 - tEdge / dt + m + 0.5).toInt()
+                val g = x - x1 + tEdge / dt - k0
+                if (x in x0 + 1 until x1 && g >= gi && g < gj) put(x, row(vi + (m - k0 - gi).toDouble() / (gj - gi) * (smooth[gj] - vi)), TRACE)
+            }
+        }
+        var gi = 1
+        while (gi < drawn - 1) {
+            if (smooth[gi].isNaN() || !smooth[gi + 1].isNaN() || smooth[gi - 1].isNaN()) { gi++; continue }
+            var gj = gi + 1
+            while (gj < drawn && smooth[gj].isNaN()) gj++
+            bridge(gi, smooth[gi], gj)
+            gi = gj
+        }
+        // A bridge whose left run has scrolled out (its last beat is the first one left, or already evicted) is anchored at
+        // that beat's own HR and keeps leaving column by column; a flagged first point with a lead is enough, also when the
+        // second point is flagged too (the lone beat is skipped as mid-panel); the lone beat feeds nothing else.
+        val flagged = { b: Int -> s.traceBreak.getOrElse(beats[b]) { false } }
+        val lead = if (flagged(1) && !flagged(0)) s.traceT[beats[0]] to s.traceHr[beats[0]]
+            else if (flagged(0) && !s.traceLeadT.isNaN()) s.traceLeadT to s.traceLeadHr else null
+        if (lead != null) {
+            val gi = kotlin.math.floor(lead.first / dt).toLong() - k0
+            val gj = (maxOf(gi + 1, 0).toInt() until drawn).firstOrNull { !smooth[it].isNaN() }
+            if (gj != null) bridge(gi.toInt(), lead.second, gj)
+        }
         // Forecast: dim dashes from the line's end to the edge, joined by an offset that fades over JOIN_MS, so the
         // projection starts where the data stops and never passes for data. Only columns past the line are touched.
         val fc = s.forecast ?: return
+        if (smooth[drawn - 1].isNaN()) return   // the newest beat follows a gap: nothing to continue
         val tEnd = (k0 + drawn - 1) * dt
         val offset = smooth[drawn - 1] - fc(tEnd)
         var xStart = -1

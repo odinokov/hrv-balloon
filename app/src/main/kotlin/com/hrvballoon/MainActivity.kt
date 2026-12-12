@@ -368,6 +368,9 @@ class MainActivity : Activity(), HrmClient.Listener {
         balloon.hud = Hud.session(sceneText, hudDot, status, if (frozen) null else freshHr(), s.rateBpm, mmss(s.remainingMs ?: s.elapsedMs), lost)
         balloon.traceT = s.traceT
         balloon.traceHr = s.traceHr
+        balloon.traceBreak = s.traceBreak
+        balloon.traceLeadT = s.traceLeadT
+        balloon.traceLeadHr = s.traceLeadHr
         balloon.forecast = s.forecast?.let { f -> session.pacer?.let { p -> { t: Double -> f.at(p.cycles(t)) } } }
         describe((listOf(status) + lost).joinToString(". "))
     }
@@ -486,6 +489,9 @@ class MainActivity : Activity(), HrmClient.Listener {
         balloon.falling = falling
         balloon.traceT = DoubleArray(0)
         balloon.traceHr = DoubleArray(0)
+        balloon.traceBreak = BooleanArray(0)
+        balloon.traceLeadT = Double.NaN
+        balloon.traceLeadHr = Double.NaN
         balloon.forecast = null
         balloon.pacerPeriodMs = 60_000 / setup.config().rateBpm
         balloon.inhaleFraction = settings.inhaleFraction

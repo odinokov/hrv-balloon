@@ -21,6 +21,9 @@ class BalloonView(context: Context) : View(context) {
     var falling: List<Long> = emptyList()
     var traceT = DoubleArray(0)
     var traceHr = DoubleArray(0)
+    var traceBreak = BooleanArray(0)
+    var traceLeadT = Double.NaN
+    var traceLeadHr = Double.NaN
     var traceNowMs = 0L
     var pacerPeriodMs = 0.0
     var inhaleFraction = 0.4
@@ -73,7 +76,7 @@ class BalloonView(context: Context) : View(context) {
         val b = bitmap ?: return
         val state = SceneState(
             height01 = height01, rising = rising, pacerLevel = pacerLevel, inhale = inhale, running = running, frozen = frozen, timeMs = timeMs, stars = stars, falling = falling,
-            traceT = traceT, traceHr = traceHr, traceNowMs = traceNowMs, pacerPeriodMs = pacerPeriodMs, inhaleFraction = inhaleFraction, pacerCycleOffset = pacerCycleOffset,
+            traceT = traceT, traceHr = traceHr, traceBreak = traceBreak, traceLeadT = traceLeadT, traceLeadHr = traceLeadHr, traceNowMs = traceNowMs, pacerPeriodMs = pacerPeriodMs, inhaleFraction = inhaleFraction, pacerCycleOffset = pacerCycleOffset,
             pacerPhaseAt = pacerPhaseAt, hud = hud, reducedMotion = reducedMotion, progress = progress, ceilingHitAtMs = ceilingHitAtMs, forecast = forecast,
         )
         b.setPixels(s.render(state), 0, s.w, 0, 0, s.w, s.h)

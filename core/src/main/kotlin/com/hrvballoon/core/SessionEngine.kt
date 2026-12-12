@@ -18,7 +18,10 @@ class SessionConfig(
 class RfProbe(val rateBpm: Double, val index: Int, val bestBpm: Double?, val converged: Boolean, val settlingMs: Long, val finished: Boolean)
 
 /**
- * [traceT]/[traceHr]: midpoint-stamped HR of the usable beats from the last 30 s, oldest first.
+ * [traceT]/[traceHr]: midpoint-stamped HR of the usable beats from the last 30 s, oldest first; [traceBreak] marks a point
+ * with a beat missing before it (rejected, lost, paused, a gap or a restart), so the display does not bridge it.
+ * [traceLeadT]/[traceLeadHr] (NaN: none) is the point that sat just before the first trace point, kept after it left the
+ * window while that first point carries a break flag: the left end of the dotted bridge over the gap, which scrolls off with it.
  * [lostReason] is set only while LOST; [warmupRemainingMs] counts down the two-period window (0 once an estimate exists).
  * The balloon target holds its last value through loss and warm-up — a sensor gap must not read as a failure.
  * [rateBpm] is the pacer's current rate. [forecast] projects HR ahead for the trace panel (display only); null unless the
@@ -30,6 +33,8 @@ class UiState(
     val pacerLevel: Double, val elapsedMs: Long, val remainingMs: Long?, val finished: Boolean,
     val traceT: DoubleArray, val traceHr: DoubleArray, val rfProbe: RfProbe?,
     val rateBpm: Double, val forecast: HrForecast?,
+    val traceBreak: BooleanArray = BooleanArray(0),
+    val traceLeadT: Double = Double.NaN, val traceLeadHr: Double = Double.NaN,
 )
 
 const val TRACE_MS = 30_000
@@ -60,7 +65,9 @@ class SessionEngine(private val cfg: SessionConfig, private val csv: SessionCsvW
     private var csSegment = 0
     private var csLastMs = Double.NEGATIVE_INFINITY
     private var hr: Int? = null
-    private val trace = ArrayDeque<DoubleArray>()
+    private val trace = ArrayDeque<DoubleArray>()   // tMid, HR, 1.0 when a beat is missing before this point
+    private var traceGap = false
+    private var traceLead: DoubleArray? = null   // the evicted point before a flagged first point; feeds only the bridge
     private var estimate: Estimate? = null
     private var shownP: Double? = null
     private var shownShape: Double? = null
@@ -85,9 +92,14 @@ class SessionEngine(private val cfg: SessionConfig, private val csv: SessionCsvW
                 val tMid = c.beat.tEndMs - c.beat.rrMs / 2
                 estimator.add(tMid, 60000 / c.beat.rrMs)
                 kalman.update(tMid, pacer.cycles(tMid), 60000 / c.beat.rrMs)
-                trace.addLast(doubleArrayOf(tMid, 60000 / c.beat.rrMs))
+                // a re-anchored clock can stamp a beat at or before the last drawn one: it stays out, and the next point breaks
+                if (trace.isNotEmpty() && tMid <= trace.last()[0]) traceGap = true
+                else {
+                    trace.addLast(doubleArrayOf(tMid, 60000 / c.beat.rrMs, if (traceGap) 1.0 else 0.0))
+                    traceGap = false
+                }
                 feedCoherence(c.beat)
-            }
+            } else traceGap = true
             monitor.onClassified(c.accepted, nowMs, c.beat.arrivedOk)?.let { transition(it, nowMs) }
         }
     }
@@ -122,6 +134,7 @@ class SessionEngine(private val cfg: SessionConfig, private val csv: SessionCsvW
         estimator.reset()
         kalman.reset()
         estimate = null
+        traceGap = true
         csSegment++   // also splits the coherence segments at a confirmed 1.5-3 s loss: acceptable, the gap rule mostly fires there anyway
     }
 
@@ -155,7 +168,10 @@ class SessionEngine(private val cfg: SessionConfig, private val csv: SessionCsvW
         lastTickMs = nowMs
         val remaining = cfg.durationMs?.let { (it - nowMs).coerceAtLeast(0) }
         if (remaining == 0L) finished = true
-        while (trace.isNotEmpty() && trace.first()[0] < nowMs - TRACE_MS) trace.removeFirst()
+        while (trace.isNotEmpty() && trace.first()[0] < nowMs - TRACE_MS) {
+            val gone = trace.removeFirst()
+            traceLead = if (trace.isNotEmpty() && trace.first()[2] == 1.0) gone else null
+        }
         val gate = if (cfg.shapeGate) shapeGate(shownShape ?: 0.0) else 1.0
         val windowMs = 2 * 60_000 / rate
         return UiState(
@@ -171,6 +187,8 @@ class SessionEngine(private val cfg: SessionConfig, private val csv: SessionCsvW
                 RfProbe(rate, probeIndex, it.best, it.found, settling, it.finished)
             },
             rateBpm = rate,
+            traceBreak = BooleanArray(trace.size) { trace[it][2] == 1.0 },
+            traceLeadT = traceLead?.get(0) ?: Double.NaN, traceLeadHr = traceLead?.get(1) ?: Double.NaN,
             forecast = if (monitor.state == Signal.OK && !paused) kalman.forecast() else null,
         )
     }
