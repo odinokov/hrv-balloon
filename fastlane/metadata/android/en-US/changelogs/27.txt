@@ -1,0 +1,3 @@
+* Signal loss: beats that arrive while the signal is lost no longer count, and the signal returns only once a beat that arrived with contact passes the filter, a few seconds later than before.
+* Trace: the line breaks where beats are missing, a dotted line joins the gap, and the scale bar is gone.
+* Small windows: the scene no longer crashes in a very small window.
