@@ -532,9 +532,6 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         if (s.pacerPeriodMs > 0) for (x in x0 + 1 until x1) {
             if (phaseAt(tEdge - (x1 - x) * dt) < s.inhaleFraction) for (y in yTop + 1 until yBot) put(x, y, PANEL_INHALE)
         }
-        val bar = ((yBot - yTop - 2) * 10 / HR_SPAN).roundToInt()
-        for (y in yBot - 2 - bar..yBot - 2) put(x0 + 2, y, TRACE_DIM)
-        text(x0 + 4, yBot - 2 - bar, "10", TRACE_DIM)
         // Beats in time order (a re-anchored clock can stamp one earlier than its predecessor).
         val beats = s.traceT.indices.filter { s.traceT[it] <= now }.sortedBy { s.traceT[it] }
         if (beats.size < 2) { traceCentre = Double.NaN; return }

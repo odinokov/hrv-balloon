@@ -592,6 +592,18 @@ class PixelSceneTest {
         assertEquals(plain.indices.filter { plain[it] == Palette.TRACE }, with.indices.filter { with[it] == Palette.TRACE })
     }
 
+    @Test fun theTracePanelHasNoScaleBarOrLabelAtItsLeft() {
+        val period = 10_000.0
+        val t = DoubleArray(30) { 90_000.0 + it * 850 }
+        val hr = DoubleArray(30) { 68 + 5 * Math.sin(2 * Math.PI * t[it] / period) }
+        for ((w, h) in listOf(160 to 284, 180 to 400)) {
+            val sc = PixelScene(w, h)
+            val px = sc.render(state().copy(traceT = t, traceHr = hr, traceNowMs = 118_000, pacerPeriodMs = period, pacerPhaseAt = { x -> (x / period) % 1.0 }, forecast = { x -> 68 + 5 * Math.sin(2 * Math.PI * x / period) }))
+            val dim = (sc.groundY + 5..h - 9).flatMap { y -> (4..24).filter { px[y * w + it] == Palette.TRACE_DIM } }   // the left part of the panel: the line has not scrolled in there yet
+            assertTrue("${w}x$h: dim pixels at $dim", dim.isEmpty())
+        }
+    }
+
     @Test fun pacerBarHasNoQuarterMarks() {
         val px = scene.render(state(level = 0.0))   // empty bar: its inner column shows only the background
         val x = scene.w - 10                         // first column inside the bar's frame
