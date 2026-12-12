@@ -368,7 +368,7 @@ class SessionEngineTest {
         assertTrue("booked=$booked", booked >= 35 && rows[back - 1].startsWith("beat,"))
         assertTrue(rows.filter { it.startsWith("beat,") }.all { it.split(",")[4] == "1" })   // the filter accepted every one: only the signal rejects
         assertEquals(rows.count { it.startsWith("beat,") }, r.summary.beats)
-        assertEquals(100.0 * booked / r.summary.beats, r.summary.rejectedPct!!, 1e-9)
+        assertEquals(100.0 * (booked + 2) / r.summary.beats, r.summary.rejectedPct!!, 1e-9)   // + the two beats that arrived LOST and were classified after recovery
     }
 
     @Test fun theBeatThatEndsAStaleLossIsBookedRejected() {
@@ -380,7 +380,7 @@ class SessionEngineTest {
         val booked = rows.subList(lost, back).count { it.startsWith("beat,") }   // no beat arrived during the loss: the only one is the beat that ends it
         assertEquals(1, booked)
         assertTrue(rows[back - 1].startsWith("beat,"))
-        assertEquals(100.0 * booked / r.summary.beats, r.summary.rejectedPct!!, 1e-9)
+        assertEquals(100.0 * (booked + 2) / r.summary.beats, r.summary.rejectedPct!!, 1e-9)   // + the two beats that arrived LOST and were classified after recovery
     }
 
     @Test fun zeroRrNeverWritesInfinity() {

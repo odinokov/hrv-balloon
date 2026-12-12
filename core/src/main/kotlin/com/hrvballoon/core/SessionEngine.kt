@@ -78,7 +78,8 @@ class SessionEngine(private val cfg: SessionConfig, private val csv: SessionCsvW
             freshFromMs = nowMs
             restartWindow()
         }
-        for (beat in update.beats) for (c in filter.push(beat.also { it.paused = paused })) {
+        // stamped as each beat enters the filter: an earlier beat of this packet may have just ended or begun a loss
+        for (beat in update.beats) for (c in filter.push(beat.also { it.paused = paused; it.lost = monitor.state == Signal.LOST; it.arrivedOk = monitor.arrivalOk })) {
             val usable = record(c)
             if (usable) {
                 val tMid = c.beat.tEndMs - c.beat.rrMs / 2
@@ -87,7 +88,7 @@ class SessionEngine(private val cfg: SessionConfig, private val csv: SessionCsvW
                 trace.addLast(doubleArrayOf(tMid, 60000 / c.beat.rrMs))
                 feedCoherence(c.beat)
             }
-            monitor.onClassified(c.accepted, nowMs)?.let { transition(it, nowMs) }
+            monitor.onClassified(c.accepted, nowMs, c.beat.arrivedOk)?.let { transition(it, nowMs) }
         }
     }
 
@@ -256,13 +257,14 @@ class SessionEngine(private val cfg: SessionConfig, private val csv: SessionCsvW
     }
 
     /**
-     * Beats flushed at loss were classified before it and stay usable for the summary; beats that arrive
-     * while LOST (e.g. no skin contact but RR still flowing) reach the CSV and count as rejected in the summary. The metric
+     * Beats flushed at loss that arrived before it stay usable for the summary; beats that arrive while LOST
+     * (e.g. no skin contact but RR still flowing) are stamped at arrival: they reach the CSV, count as rejected in the summary
+     * and never feed the metric, even when classified after recovery or flushed at a second loss. The metric
      * window is cleared on both edges so recovery always warms up again.
      */
     private fun transition(signal: Signal, nowMs: Long) {
         if (signal == Signal.LOST) {
-            filter.flush().forEach { record(it, usable = it.accepted) }
+            filter.flush().forEach { record(it, usable = it.accepted && !it.beat.lost) }
             filter.reset()
             csv.event(nowMs.toDouble(), CsvEvent.SIGNAL_LOST)
         } else {
@@ -273,12 +275,15 @@ class SessionEngine(private val cfg: SessionConfig, private val csv: SessionCsvW
         probeScores.clear()
     }
 
-    /** Writes the row and feeds the summary; returns whether the beat may drive the metric. */
-    private fun record(c: ClassifiedBeat, usable: Boolean = c.accepted && monitor.state == Signal.OK): Boolean {
+    /**
+     * Writes the row and feeds the summary; returns whether the beat may drive the metric: accepted by the filter, not stamped
+     * LOST at arrival and (by default) the signal OK now. Both the stamp and the state must allow it.
+     */
+    private fun record(c: ClassifiedBeat, usable: Boolean = c.accepted && !c.beat.lost && monitor.state == Signal.OK): Boolean {
         val b = c.beat
         val hrBpm = if (b.rrMs > 0) 60000 / b.rrMs else null
         if (b.paused || b.afterGap) summary.breakChain()   // a skipped paused beat breaks the chain
-        if (!b.paused) summary.addBeat(b.rrMs, usable)   // by the state at arrival, not at classification
+        if (!b.paused) summary.addBeat(b.rrMs, usable)   // by the state at arrival (stamp), not at classification
         csv.beat(b.tEndMs, b.arrivalMs, b.rrMs, c.accepted, hrBpm, pacer.rateAt(b.tEndMs), pacer.phase(b.tEndMs), estimate?.p2tBpm, estimate?.phaseDeg)
         return usable && !b.paused && b.arrivalMs >= freshFromMs
     }

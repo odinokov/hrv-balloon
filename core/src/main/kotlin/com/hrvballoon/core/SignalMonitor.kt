@@ -8,7 +8,8 @@ enum class LostReason { LINK, CONTACT, STALE, GAP, REJECTS }
  * Signal is LOST when the link is down, the strap reports no skin contact, no RR arrived for > 4 s,
  * the timeline gapped > 3 s, or ≥ 5 consecutive beats were rejected. Deliberately not "no accepted
  * beat for N s": classification lags two beats, so a routine ectopic pair at low HR would false-trip.
- * Recovery needs link + contact + a fresh RR + one accepted beat classified after the loss.
+ * Recovery needs link + contact + a fresh RR + one accepted beat classified after the loss that itself arrived with link
+ * up and contact OK (a beat that arrived without contact cannot end the loss).
  * Every method returns the new state only when it changed.
  */
 class SignalMonitor(startMs: Long) {
@@ -41,10 +42,14 @@ class SignalMonitor(startMs: Long) {
         return evaluate(nowMs)
     }
 
-    fun onClassified(accepted: Boolean, nowMs: Long): Signal? {
-        if (accepted) { rejectRun = 0; acceptedSinceLoss = true } else rejectRun++
+    /** [arrivedOk]: the beat arrived with the link up and contact not lost; only such a beat is recovery evidence. */
+    fun onClassified(accepted: Boolean, nowMs: Long, arrivedOk: Boolean = true): Signal? {
+        if (accepted) { rejectRun = 0; if (arrivedOk) acceptedSinceLoss = true } else rejectRun++
         return evaluate(nowMs)
     }
+
+    /** Link up and contact not lost right now: what a beat arriving now is stamped with. */
+    val arrivalOk get() = linkUp && contactOk
 
     fun tick(nowMs: Long): Signal? = evaluate(nowMs)
 

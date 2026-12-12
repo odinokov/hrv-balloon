@@ -2,10 +2,10 @@ package com.hrvballoon.core
 
 /**
  * One heartbeat on the session clock: [tEndMs] is when the RR interval ended, [arrivalMs] when its notification arrived.
- * [paused] is set by the engine at arrival, [afterGap] by the timeline: the filter classifies a beat two beats later,
+ * [paused], [lost] (signal LOST at arrival) and [arrivedOk] (link up and contact OK at arrival) are set by the engine at arrival, [afterGap] by the timeline: the filter classifies a beat two beats later,
  * when the app may have changed side or the gap is already behind the beats it holds.
  */
-class Beat(val tEndMs: Double, val rrMs: Double, val arrivalMs: Long, var paused: Boolean = false, var afterGap: Boolean = false)
+class Beat(val tEndMs: Double, val rrMs: Double, val arrivalMs: Long, var paused: Boolean = false, var lost: Boolean = false, var arrivedOk: Boolean = true, var afterGap: Boolean = false)
 
 /** [gapMs] > 0 means notifications were lost before this one and the clock was re-anchored. */
 class TimelineUpdate(val beats: List<Beat>, val gapMs: Double)
