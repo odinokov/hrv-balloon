@@ -310,9 +310,11 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
     private fun loneStars(rnd: Random): List<IntArray> {
         val out = ArrayList<IntArray>()
         var tries = 0
+        val room = (groundY * 0.45).toInt() - HUD_MARGIN
+        if (room < 1) return out   // too short for any sky between the HUD and the hills
         while (out.size < 14 && tries++ < 400) {
             val x = 6 + rnd.nextInt(w - 24)
-            val y = HUD_MARGIN + 4 + rnd.nextInt((groundY * 0.45).toInt() - HUD_MARGIN)
+            val y = HUD_MARGIN + 4 + rnd.nextInt(room)
             if (out.any { kotlin.math.abs(it[0] - x) <= 9 && kotlin.math.abs(it[1] - y) <= 9 }) continue
             out += intArrayOf(x, y, 1500 + rnd.nextInt(2000), rnd.nextInt(3500))
         }
@@ -506,6 +508,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         val x1 = w - 5
         val yTop = groundY + 5
         val yBot = h - 9
+        if (yBot - yTop < TRACE_MIN_H) return   // no room for the panel: skipped
         for (y in yTop..yBot) for (x in x0..x1) {
             put(x, y, if (y == yTop || y == yBot || x == x0 || x == x1) PANEL_EDGE else PANEL)
         }
@@ -714,6 +717,8 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
 
         /** One status row with fixed padding, so wording changes never move the ceiling. */
         const val HUD_MARGIN = 16
+        /** Panel rows (yBot - yTop) below which the trace is skipped: 2.15 threw there (logical heights <= 75); from 76 it draws as 2.15. */
+        const val TRACE_MIN_H = 2
         private const val ENVELOPE_H = 28
         private const val MOUTH_H = 2
         private const val ROPE_H = 5
