@@ -7,7 +7,7 @@ Slow breathing at about six breaths a minute is a well-studied way to ease stres
 * Balloon and stars: the clean, pacer-locked swing of your heart rate lifts the balloon; a star falls in each 10 s window at the ceiling.
 * Ranks and trend: past sessions ranked by stars, and a daily coherence trend over 7 days to a year.
 * Find my resonance rate: one session that searches for the breathing rate where your swing is largest.
-* Trace: the last 30 s of beat-to-beat heart rate over the breath bands.
+* Trace: the last 30 s of beat-to-beat heart rate over the breath bands; the line breaks where a beat is missing.
 
 Privacy: no account, no cloud, no internet permission. History stays in app-private storage; an optional CSV of every beat goes to Download/HRV.
 
