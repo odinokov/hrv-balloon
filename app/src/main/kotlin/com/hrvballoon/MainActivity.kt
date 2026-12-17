@@ -479,9 +479,7 @@ class MainActivity : Activity(), HrmClient.Listener {
                 .setPositiveButton(R.string.ok, null).show()
             return
         }
-        val info = if (Build.VERSION.SDK_INT >= 33) packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
-        else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, 0)
-        val version = info.versionName ?: "?"
+        val version = appVersion()
         val setup = SessionSetup(
             settings.rateBpm, estimate?.rateBpm, settings.inhaleFraction, settings.lengthMs(search), settings.lengthLabel(search),
             settings.floorBpm.toDouble(), settings.ceilingBpm.toDouble(), settings.shapeGate, search,
@@ -619,8 +617,21 @@ class MainActivity : Activity(), HrmClient.Listener {
         override fun closed() { balloon.sceneSeed = settings.sceneSeed.toLong(); styleStart(); renderStatus() }
     }).show()
 
+    private fun appVersion(): String {
+        val info = if (Build.VERSION.SDK_INT >= 33) packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+        else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, 0)
+        return info.versionName ?: "?"
+    }
+
     private fun showHelp() {
-        AlertDialog.Builder(this).setTitle(R.string.help_title).setMessage(R.string.help_text).setPositiveButton(R.string.ok, null).show()
+        val version = appVersion()
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.help_title).setMessage(R.string.help_text)
+            .setPositiveButton(R.string.ok, null)
+            .setNeutralButton(getString(R.string.help_updates, version)) { _, _ ->
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES_URL))) }
+                catch (_: ActivityNotFoundException) { Toast.makeText(this, getString(R.string.updates_no_browser, RELEASES_URL), Toast.LENGTH_LONG).show() }
+            }.show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).contentDescription = getString(R.string.a11y_updates, version)
     }
 
     // ---- connection ----
@@ -731,6 +742,7 @@ class MainActivity : Activity(), HrmClient.Listener {
     private companion object {
         val PERMS = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
         val NULL_STREAM = object : OutputStream() { override fun write(b: Int) {} }
+        const val RELEASES_URL = "https://github.com/odinokov/hrv-balloon/releases/latest"
         const val REQ_PERMS = 1
         const val REQ_BT = 2
         const val REQ_RANKS = 3

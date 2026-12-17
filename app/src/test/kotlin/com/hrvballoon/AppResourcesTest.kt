@@ -58,4 +58,12 @@ class AppResourcesTest {
             ),
         )
     }
+
+    @Test fun versionAndUpdateTextsTakeExactlyTheVersionOrUrl() {
+        for (key in listOf("help_updates", "a11y_updates", "updates_no_browser")) {
+            val text = TestText.strings.getValue(key)
+            assertEquals(key, 1, Regex("%\\d+\\$[a-z]").findAll(text).count())
+            assertTrue(key, text.contains("%1\$s"))
+        }
+    }
 }
