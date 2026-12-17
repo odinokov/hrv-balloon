@@ -34,7 +34,7 @@ Slow breathing at about six breaths a minute is a well-studied way to ease stres
 
 Needs an Android 12+ phone with Bluetooth LE and a chest strap, worn with wet electrodes.
 
-1. Download `hrv-balloon-v2.16.apk` from the [latest release](https://github.com/odinokov/hrv-balloon/releases/latest) and compare its MD5 or SHA-256 with the release notes. Open it; Android asks you to allow installs from your browser or file manager, and Play Protect may warn about an unknown developer. Or build it as [below](#building).
+1. Download `hrv-balloon-v2.17.apk` from the [latest release](https://github.com/odinokov/hrv-balloon/releases/latest) and compare its MD5 or SHA-256 with the release notes. Open it; Android asks you to allow installs from your browser or file manager, and Play Protect may warn about an unknown developer. Or build it as [below](#building).
 2. Open the app and allow **Nearby devices**. Tap your strap in the list. It is remembered; Settings has **Rescan** and **Forget**.
 3. Wait for `Ready HR 68 5.5/min 15:00`, then tap **Start · 5.5/min** and breathe with the bar.
 4. Tap the screen to show **Stop**, then confirm **End**, or let the countdown run out. The results card shows your stars, your rank and the session's mean rhythm and coherence; tap it for the Ranks table.
@@ -117,7 +117,7 @@ Session length is fixed at 15 minutes, short enough to do daily; a resonance sea
 
 ## Data
 
-Nothing leaves the phone.
+Nothing leaves the phone. Help's Updates button opens the releases page in your browser; the app itself never goes online.
 
 - **History.** `sessions.csv` in app-private storage, shown on the Ranks screen and the per-session results card. Its first line names the format version (`# hrv-sessions v3`) and the next names the columns, which are read by name. A session gets a row when it ends and one each time you leave the app while it runs; rows are only ever added, and the last row for a `start_ms` is the session's record. Format v3 adds a `coherence` column. The older one-line-per-session `sessions.txt` is converted once and kept as `sessions.v1.txt`, and a v2 file is upgraded once, the first time 2.8 opens Ranks or saves a session, and kept as `sessions.v2.csv`. If storage runs out mid-write, a half-written row is skipped and the next row starts on its own line; if a session's last row cannot be written, the app says so when the session ends.
 - **CSV** (optional). `Download/HRV/hrv_YYYYMMDD_HHMMSS.csv`, flushed after every row so a crash loses nothing; if storage runs out, the file stops there, the session goes on, and the app says so when it ends. Header lines `# key=value` give `app_version`, `device_address`, `device_name`, `start`, `rate_bpm`, `inhale_fraction`, `duration`, `floor_bpm`, `ceiling_bpm`, and `rf_estimate_bpm` when a resonance search started from a height estimate. Then:

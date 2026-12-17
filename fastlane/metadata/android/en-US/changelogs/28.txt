@@ -1,0 +1,1 @@
+* Help: shows the installed version, with a link to the releases page.
