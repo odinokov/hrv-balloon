@@ -1,0 +1,71 @@
+package com.hrvballoon.ui
+
+/**
+ * The numbers that give the live scene its character, in one place. Moving a value here never changes behaviour; changing one does.
+ * Ranges named `_MS` that [Rabbit] reads are drawn half-open: the last value is never reached.
+ */
+internal object Tuning {
+    /** The wandering rabbits. Each `_ONE_IN` coin and `LOOK_ONE_IN` is one dice draw: changing one shifts every rabbit scenario and means re-pinning the tests. */
+    object Rabbit {
+        /** How fast a rabbit runs. */
+        const val SPEED_PX_S = 22.0
+        /** How long a bold rabbit stays off screen between visits (drawn half-open: last is never reached). */
+        val OFFSCREEN_BOLD_MS = 15_000..50_000
+        /** How long a shy rabbit stays off screen between visits (drawn half-open: last is never reached). */
+        val OFFSCREEN_SHY_MS = 40_000..120_000
+        /** How long a rabbit runs before it decides whether to sit (drawn half-open: last is never reached). */
+        val RUN_DECISION_MS = 1_500..4_000
+        /** How long a rabbit sits in the ordinary way (drawn half-open: last is never reached). */
+        val SIT_MS = 800..2_200
+        /** How often a sitting rabbit may glance the other way. */
+        const val LOOK_EVERY_MS = 500L
+        /** A glance happens one time in this many. */
+        const val LOOK_ONE_IN = 3
+        /** Chance that a rabbit jumps for joy when a star lands. */
+        const val JUMP_CHANCE = 0.75
+        /** How long the jump for joy lasts. */
+        const val JUMP_MS = 400L
+        /** How high the jump for joy lifts the rabbit. */
+        const val JUMP_LIFT_PX = 4
+        /** Coin: a rabbit enters from the left one time in this many, otherwise from the right. */
+        const val SIDE_ONE_IN = 2
+        /** Coin: whether a running rabbit sits down at a decision. */
+        const val SIT_ONE_IN = 2
+        /** Coin: whether a rabbit turns round before it runs on. */
+        const val TURN_ONE_IN = 2
+    }
+
+    /** A rabbit bolting from a basket that comes down on it. */
+    object Flee {
+        /** A basket only scares rabbits while it sinks and is lower than this. */
+        const val BELOW = 0.15
+        /** A rabbit whose body centre is this close to the basket column bolts. */
+        const val GUARD_PX = 9
+        /** The first, fastest part of the dash. */
+        const val FAST_MS = 600L
+        /** The second part of the dash, at the middle pace. */
+        const val EASE_MS = 600L
+        /** Running pace multiple in the first part. */
+        const val FAST_PACE = 3
+        /** Running pace multiple in the second part. */
+        const val EASE_PACE = 2
+    }
+
+    /** How many rabbits there are and how their dice are seeded. Changing a salt re-rolls every rabbit scenario and means re-pinning the tests. */
+    object Herd {
+        /** Rabbits in a fresh scene. */
+        const val START_COUNT = 2
+        /** One more rabbit comes for this many stars. */
+        const val STARS_PER_RABBIT = 12
+        /** Clearance between the reduced-motion rabbit and the basket column. */
+        const val STILL_GAP_PX = 20
+        /** Seed salt of the first (bold) rabbit. */
+        const val BOLD_SALT = 0x5A5AL
+        /** Seed salt of the second (shy) rabbit. */
+        const val SHY_SALT = 0xA5A5L
+        /** Seed salt of the rabbits that come with stars (plus [ADDED_STEP] times the rabbit's index). */
+        const val ADDED_SALT = 0xC6BC2796L
+        /** Index multiplier for [ADDED_SALT]. */
+        const val ADDED_STEP = 0x9E3779B9L
+    }
+}

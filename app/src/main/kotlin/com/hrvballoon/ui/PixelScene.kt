@@ -126,7 +126,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
     private val balloon = balloonSprite()
     internal val clouds: List<Cloud>
     private val rabbitSeed = seed
-    private val rabbits = mutableListOf(Rabbit(Random(seed xor 0x5A5A), w, shy = false), Rabbit(Random(seed xor 0xA5A5), w, shy = true))
+    private val rabbits = mutableListOf(Rabbit(Random(seed xor Tuning.Herd.BOLD_SALT), w, shy = false), Rabbit(Random(seed xor Tuning.Herd.SHY_SALT), w, shy = true))
     internal val rabbitCount get() = rabbits.size
     private val stillRabbit = seatStillRabbit(seed)
     internal val skyStars: List<IntArray>
@@ -160,7 +160,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         z = (z xor (z ushr 27)) * -7723592293110705685L
         z = z xor (z ushr 31)
         val bx = (w * 0.42).roundToInt()
-        val free = (2..w - 17).filter { it + 5 < bx - 20 || it > bx + 20 }
+        val free = (2..w - 17).filter { it + 5 < bx - Tuning.Herd.STILL_GAP_PX || it > bx + Tuning.Herd.STILL_GAP_PX }
         return Rabbit(Random(0), w, shy = false).also { it.sitStill(free[Math.floorMod(z, free.size.toLong()).toInt()], if (z ushr 40 and 1L == 0L) 1 else -1) }
     }
 
@@ -176,7 +176,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         for (c in clouds) c.draw(this, ambient)
         drawBalloon(s)
         val starX = s.falling.firstOrNull { (s.timeMs - it) in 0 until FALL_MS }?.let { balloonX(it) }
-        val descending = s.height01 < lastHeight && s.height01 < 0.15   // the basket is coming down on the meadow
+        val descending = s.height01 < lastHeight && s.height01 < Tuning.Flee.BELOW   // the basket is coming down on the meadow
         lastHeight = s.height01
         updateRabbitCount(s.stars)
         for (r in rabbits) {
@@ -449,11 +449,11 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
 
     /** Session stars bring more visitors; existing rabbits keep their state and independent seeded dice. */
     private fun updateRabbitCount(stars: Int) {
-        val wanted = 2 + stars.coerceAtLeast(0) / 12
+        val wanted = Tuning.Herd.START_COUNT + stars.coerceAtLeast(0) / Tuning.Herd.STARS_PER_RABBIT
         while (rabbits.size > wanted) rabbits.removeAt(rabbits.lastIndex)
         while (rabbits.size < wanted) {
             val i = rabbits.size
-            rabbits += Rabbit(Random(rabbitSeed xor (0xC6BC2796L + i * 0x9E3779B9L)), w, shy = i % 2 != 0)
+            rabbits += Rabbit(Random(rabbitSeed xor (Tuning.Herd.ADDED_SALT + i * Tuning.Herd.ADDED_STEP)), w, shy = i % 2 != 0)
         }
     }
 
