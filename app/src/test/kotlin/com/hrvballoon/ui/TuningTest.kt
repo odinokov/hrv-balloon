@@ -1,5 +1,6 @@
 package com.hrvballoon.ui
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -19,5 +20,15 @@ class TuningTest {
         assertTrue(Tuning.Flee.FAST_PACE > Tuning.Flee.EASE_PACE && Tuning.Flee.EASE_PACE > 1)
         assertTrue(Tuning.Flee.BELOW in 0.0..1.0 && Tuning.Flee.GUARD_PX > 0 && Tuning.Flee.FAST_MS > 0 && Tuning.Flee.EASE_MS > 0)
         assertTrue(Tuning.Herd.START_COUNT >= 1 && Tuning.Herd.STARS_PER_RABBIT >= 1 && Tuning.Herd.STILL_GAP_PX > 0)
+    }
+
+    @Test fun theFleeWindowIsNotEmpty() {
+        assertTrue(Tuning.Comfort.GROUND_ENTER > 0.0 && Tuning.Comfort.GROUND_ENTER < Tuning.Flee.BELOW)
+    }
+
+    /** The promised numbers, pinned by value: a changed constant fails here. */
+    @Test fun theComfortNumbersAreTheOnesPromised() {
+        assertEquals(0.05, Tuning.Comfort.GROUND_ENTER, 0.0)
+        assertEquals(0.15, Tuning.Flee.BELOW, 0.0)
     }
 }

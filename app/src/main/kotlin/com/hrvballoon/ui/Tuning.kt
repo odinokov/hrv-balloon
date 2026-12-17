@@ -68,4 +68,10 @@ internal object Tuning {
         /** Index multiplier for [ADDED_SALT]. */
         const val ADDED_STEP = 0x9E3779B9L
     }
+
+    /** The rabbits' visit to a landed basket. */
+    object Comfort {
+        /** Below this drawn height the basket counts as down (8 px on a 160 x 284 frame with the HUD): it no longer scares rabbits. The flee window is [GROUND_ENTER, Flee.BELOW). */
+        const val GROUND_ENTER = 0.05
+    }
 }

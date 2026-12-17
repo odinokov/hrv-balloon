@@ -563,6 +563,54 @@ class PixelSceneTest {
         assertTrue("rabbits at $landed, basket at ${bx(hit + 1_300)}", landed.all { Math.abs(it + 4 - bx(hit + 1_300)) > 7 })
     }
 
+    /** Whether a rabbit's body ever comes within a couple of px of the basket column over 15 minutes of 100 ms frames; [height] is the drawn height of frame i. */
+    private fun rabbitReachesTheBasket(height: (Int) -> Double): Boolean {
+        val scene = PixelScene(160, 284)   // a fresh clock and fresh dice
+        fun bx(t: Long) = Math.round(scene.w * 0.42 + Math.sin(t / 1700.0) * 2).toInt()
+        for (i in 0 until 9_000) {
+            val t = i * 100L
+            val px = scene.render(state(running = false, height = height(i), timeMs = t))
+            if (px.indices.any { px[it] == Palette.RABBIT && Math.abs(it % scene.w + 1 - bx(t)) <= 2 }) return true
+        }
+        return false
+    }
+
+    @Test fun aBasketSettlingOnTheGroundDoesNotScareRabbits() {
+        // The smoother only creeps toward zero: every frame is a hair lower than the one before, for minutes after the basket is down.
+        assertTrue(rabbitReachesTheBasket { 0.049 - it * 1e-6 })
+    }
+
+    /** The basket drops from [from] to [to] for one frame just as a rabbit comes up to it; 300 ms later, is the rabbit still no further away? */
+    private fun rabbitKeepsComingAfterADrop(from: Double, to: Double): Boolean {
+        val scene = PixelScene(160, 284)
+        fun bx(t: Long) = Math.round(scene.w * 0.42 + Math.sin(t / 1700.0) * 2).toInt()
+        fun distance(i: Int, h: Double): Int {
+            val t = i * 100L
+            val px = scene.render(state(running = false, height = h, timeMs = t))
+            return px.indices.filter { px[it] == Palette.RABBIT }.minOfOrNull { Math.abs(it % scene.w + 1 - bx(t)) } ?: 999
+        }
+        var prev = 999
+        for (i in 0 until 9_000) {
+            val d = distance(i, from)
+            if (d in 3..8 && d < prev) {   // closing in, inside the flee zone
+                distance(i + 1, to)
+                distance(i + 2, to)
+                return distance(i + 3, to) <= d
+            }
+            prev = d
+        }
+        error("no rabbit came up to the basket")
+    }
+
+    @Test fun aTwitchOfAFewPixelsOnTheGroundDoesNotScareRabbits() {
+        assertTrue(rabbitKeepsComingAfterADrop(0.048, 0.030))   // about three pixels of lift
+    }
+
+    @Test fun aBasketWellAboveTheGroundStillScaresRabbits() {
+        assertFalse(rabbitReachesTheBasket { 0.14 - 0.009 * (it % 10) })
+        assertFalse(rabbitKeepsComingAfterADrop(0.14, 0.12))
+    }
+
     @Test fun deterministicAndAnimated() {
         val a = scene.render(state()).copyOf()
         assertArrayEquals(a, scene.render(state()))

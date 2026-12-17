@@ -176,7 +176,7 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         for (c in clouds) c.draw(this, ambient)
         drawBalloon(s)
         val starX = s.falling.firstOrNull { (s.timeMs - it) in 0 until FALL_MS }?.let { balloonX(it) }
-        val descending = s.height01 < lastHeight && s.height01 < Tuning.Flee.BELOW   // the basket is coming down on the meadow
+        val descending = s.height01 < lastHeight && s.height01 < Tuning.Flee.BELOW && s.height01 >= Tuning.Comfort.GROUND_ENTER   // the basket is coming down on the meadow, not already sitting on it
         lastHeight = s.height01
         updateRabbitCount(s.stars)
         for (r in rabbits) {
