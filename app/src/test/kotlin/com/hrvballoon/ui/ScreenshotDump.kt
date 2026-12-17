@@ -82,6 +82,22 @@ class ScreenshotDump {
         for (p in TrendPeriod.values()) save("u_trend_${p.name.lowercase()}", ranks.renderTrend(trend(p), p, 5_000))
         save("u_trend_empty", ranks.renderTrend(trend(TrendPeriod.D30, emptyList()), TrendPeriod.D30, 5_000))
         save("u_trend_oneday", ranks.renderTrend(trend(TrendPeriod.D14, listOf(point(0, 3.2))), TrendPeriod.D14, 5_000))
+        // 2.17: the rabbits' visit, for tuning Tuning.Comfort without a phone. One scene stepped in 100 ms frames: comfort off until a rabbit is on screen,
+        // then on; every 50th frame (5 s) is saved as u_comfort_00 ... u_comfort_11. Five rabbits (36 stars) so a row can form.
+        val comfort = PixelScene(W, H)
+        fun comfortState(ms: Long, on: Boolean) = SceneState(
+            0.0, false, 0.5, true, true, false, ms, stars = 36,
+            traceT = t1, traceHr = hr1, traceNowMs = 450_000, pacerPeriodMs = period, inhaleFraction = 0.5, progress = 0.3, forecast = f1,
+            hud = Hud.session(TestText.scene, Palette.DOT_GREEN, "", 68, 5.5, "07:30"), comfort = on,
+        )
+        var ms = 0L
+        while (ms < 900_000 && comfort.render(comfortState(ms, false)).none { it == Palette.RABBIT }) ms += 100
+        for (k in 0..550) {
+            val px = comfort.render(comfortState(ms, true))
+            if (k % 50 == 0) save("u_comfort_%02d".format(k / 50), px)
+            ms += 100
+        }
+        println("u_comfort ${W}x$H: ${comfort.seatedRabbits} of ${comfort.rabbitCount} rabbits sit in the last frame")
     }
 
     private companion object {

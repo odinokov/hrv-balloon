@@ -53,6 +53,13 @@ class SmallSizesTest {
             val s = PixelScene(w, h)
             for (i in 0 until 12) s.render(idle().copy(height01 = 0.14 - 0.012 * i, running = true, stars = 40, timeMs = 5_000L + i * 200))
         },
+        "comfort" to { w, h ->
+            val s = PixelScene(w, h)
+            for (i in 0 until 600) {
+                s.render(idle().copy(stars = 150, comfort = true, timeMs = 5_000L + i * 2_000))
+                for (seat in s.seats) assertTrue("seat $seat at ${w}x$h", seat - 3 >= 0 && seat + 2 < w - 11)
+            }
+        },
         "ranks" to { w, h -> RankScene(w, h, TestText.scene, zone = ZoneOffset.UTC).render(records(), 1, 5_000) },
         "ranksEmpty" to { w, h -> RankScene(w, h, TestText.scene, zone = ZoneOffset.UTC).render(emptyList(), -1, 5_000) },
         "result" to { w, h ->

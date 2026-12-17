@@ -69,6 +69,7 @@ import com.hrvballoon.ui.Palette
 import com.hrvballoon.ui.PixelScene
 import com.hrvballoon.ui.SceneText
 import com.hrvballoon.ui.SettingsWidgets
+import com.hrvballoon.ui.newComfortStreak
 import com.hrvballoon.ui.secondary
 import java.io.OutputStream
 import java.time.OffsetDateTime
@@ -103,6 +104,9 @@ class MainActivity : Activity(), HrmClient.Listener {
     private var frozen = false
     private var smoother = Smoother()
     private var starCounter = StarCounter()
+    private var comfortStreak = newComfortStreak()
+    /** The a11y_rabbit line goes out once a session. */
+    private var rabbitAnnounced = false
     private val bounce = Bounce()
     private val falling = ArrayList<Long>()
     private var lastFrame = 0L
@@ -222,6 +226,7 @@ class MainActivity : Activity(), HrmClient.Listener {
     /** After Stop the balloon is seen landing before the card opens — a quiet end, then the score. */
     private val landing = Runnable {
         landingAt = -1
+        balloon.comfort = false   // the rabbits sit until the card opens
         balloon.height01 = 0.0
         smoother.value = 0.0
         controls.visibility = View.VISIBLE
@@ -237,6 +242,9 @@ class MainActivity : Activity(), HrmClient.Listener {
             contentDescription = getString(R.string.a11y_scene)
             sceneSeed = settings.sceneSeed.toLong()
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            onRabbitSeated = {
+                if (!rabbitAnnounced) { rabbitAnnounced = true; announceForAccessibility(getString(R.string.a11y_rabbit)) }
+            }
             onTap = { yf -> if (session.running) showControls()
                 else if (landingAt >= 0) { main.removeCallbacks(landing); landing.run() }   // tap skips the landing, once
                 else if (yf < 0.12f) onStripTap() }
@@ -419,6 +427,8 @@ class MainActivity : Activity(), HrmClient.Listener {
                     }
                     balloon.height01 = (h - bounce.offset(now)).coerceIn(0.0, 1.0)
                 }
+                comfortStreak.update(balloon.height01, if (balloon.pacerPeriodMs > 0) dt / balloon.pacerPeriodMs else 0.0, live, frozen)
+                balloon.comfort = comfortStreak.active
                 falling.removeAll { now - it > 2500 }
             }
             balloon.invalidate()
@@ -481,6 +491,9 @@ class MainActivity : Activity(), HrmClient.Listener {
         guardBack(true)
         smoother = Smoother(settings.responseMs)
         starCounter = StarCounter()
+        comfortStreak = newComfortStreak()
+        rabbitAnnounced = false
+        balloon.comfort = false
         live = false
         steady = false
         falling.clear()

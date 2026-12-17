@@ -35,9 +35,15 @@ class BalloonView(context: Context) : View(context) {
     /** Session progress 0..1 (the sunset); 0 while idle. */
     var progress = 0.0
     var ceilingHitAtMs: Long? = null
+    /** The basket has stood on the ground long enough: rabbits sit by it. */
+    var comfort = false
 
     /** Called with the tapped y as a fraction of the view height (0 = top). */
     var onTap: ((Float) -> Unit)? = null
+
+    /** Called after a frame when the first rabbit has sat down by the basket (the seated count went from 0 to 1 or more). */
+    var onRabbitSeated: (() -> Unit)? = null
+    private var seated = 0
 
     init {
         isClickable = true
@@ -77,9 +83,11 @@ class BalloonView(context: Context) : View(context) {
         val state = SceneState(
             height01 = height01, rising = rising, pacerLevel = pacerLevel, inhale = inhale, running = running, frozen = frozen, timeMs = timeMs, stars = stars, falling = falling,
             traceT = traceT, traceHr = traceHr, traceBreak = traceBreak, traceLeadT = traceLeadT, traceLeadHr = traceLeadHr, traceNowMs = traceNowMs, pacerPeriodMs = pacerPeriodMs, inhaleFraction = inhaleFraction, pacerCycleOffset = pacerCycleOffset,
-            pacerPhaseAt = pacerPhaseAt, hud = hud, reducedMotion = reducedMotion, progress = progress, ceilingHitAtMs = ceilingHitAtMs, forecast = forecast,
+            pacerPhaseAt = pacerPhaseAt, hud = hud, reducedMotion = reducedMotion, progress = progress, ceilingHitAtMs = ceilingHitAtMs, forecast = forecast, comfort = comfort,
         )
         b.setPixels(s.render(state), 0, s.w, 0, 0, s.w, s.h)
+        if (s.seatedRabbits > 0 && seated == 0) onRabbitSeated?.invoke()
+        seated = s.seatedRabbits
         c.drawColor(Palette.SKY[0])
         c.drawBitmap(b, null, dst, paint)
     }

@@ -89,6 +89,8 @@ data class SceneState(
     val ceilingHitAtMs: Long? = null,
     /** Projected HR at a session time (display only); bridges the trace line's end to the right edge in dim dashes. */
     val forecast: ((Double) -> Double)? = null,
+    /** The basket has stood on the ground long enough: rabbits sit down by it instead of running from it. Never set on the idle screen. */
+    val comfort: Boolean = false,
 )
 
 /**
@@ -128,6 +130,10 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
     private val rabbitSeed = seed
     private val rabbits = mutableListOf(Rabbit(Random(seed xor Tuning.Herd.BOLD_SALT), w, shy = false), Rabbit(Random(seed xor Tuning.Herd.SHY_SALT), w, shy = true))
     internal val rabbitCount get() = rabbits.size
+    internal var seatedRabbits = 0
+        private set
+    /** Centres of the seated rabbits, in herd order. */
+    internal val seats: List<Int> get() = rabbits.filter { it.seated }.map { it.seatCentre }
     private val stillRabbit = seatStillRabbit(seed)
     internal val skyStars: List<IntArray>
     private val waveOffset = IntArray(w)
@@ -179,11 +185,19 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         val descending = s.height01 < lastHeight && s.height01 < Tuning.Flee.BELOW && s.height01 >= Tuning.Comfort.GROUND_ENTER   // the basket is coming down on the meadow, not already sitting on it
         lastHeight = s.height01
         updateRabbitCount(s.stars)
+        val restX = (w * 0.42).roundToInt()
         for (r in rabbits) {
+            val wasRunning = r.running
+            val before = r.x + 4   // the body centre of a running sprite
             r.update(ambient, starX)
-            if (descending) r.fleeFrom(balloonXNow(s), ambient)
+            if (s.comfort) { if (wasRunning && r.running) seatIfCrossed(r, before, restX, ambient) }
+            else {
+                r.release(ambient)
+                if (descending) r.fleeFrom(balloonXNow(s), ambient)
+            }
             r.draw(this, groundY + 4)
         }
+        seatedRabbits = rabbits.count { it.seated }
         if (s.reducedMotion) stillRabbit.draw(this, groundY + 4)   // the clock is 0, so the others stay hidden; one sits instead
         if (s.running) drawTrace(s)
         drawStars(s)
@@ -447,6 +461,24 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         put(cx, cy, STAR_DARK)
     }
 
+    /** A running rabbit whose body centre crossed (or reached) the nearest free seat on its side sits down there, looking at the basket. */
+    private fun seatIfCrossed(r: Rabbit, before: Double, restX: Int, now: Long) {
+        val after = r.x + 4
+        val side = if (after < restX) -1 else 1
+        val seat = nextSeat(side, restX) ?: return   // that side has no room: it runs on, and may sit on the other
+        if ((before - seat) * (after - seat) <= 0) r.takeSeat(seat, -side, now)
+    }
+
+    /** The nearest free seat's centre on [side] (-1 left, 1 right); see [freeSeatOffset]. Null when it would leave the scene or touch the pacer bar. */
+    private fun nextSeat(side: Int, restX: Int): Int? {
+        val here = rabbits.filter { it.seated && (it.seatCentre - restX) * side > 0 }.map { (it.seatCentre - restX) * side to it.gapPx }
+        val seat = restX + side * freeSeatOffset(here)
+        return seat.takeIf { seatFits(it) }
+    }
+
+    /** A rabbit seated at [seat] has its whole sprite inside the scene and left of the pacer bar. */
+    internal fun seatFits(seat: Int) = seat - Rabbit.SEAT_OFFSET_PX >= 0 && seat - Rabbit.SEAT_OFFSET_PX + Rabbit.SIT_FRAME[0].length - 1 < pacerBarX
+
     /** Session stars bring more visitors; existing rabbits keep their state and independent seeded dice. */
     private fun updateRabbitCount(stars: Int) {
         val wanted = Tuning.Herd.START_COUNT + stars.coerceAtLeast(0) / Tuning.Herd.STARS_PER_RABBIT
@@ -645,9 +677,12 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
         for (i in 0..steps) put(x0 + ((x1 - x0) * i.toDouble() / steps).roundToInt(), y0 + ((y1 - y0) * i.toDouble() / steps).roundToInt(), c)
     }
 
+    /** The pacer bar's left edge: 6 px wide, 5 px from the right. */
+    private val pacerBarX get() = w - 11
+
     private fun drawPacer(s: SceneState) {
         val bw = 6
-        val x0 = w - bw - 5
+        val x0 = pacerBarX
         val top = topMargin + 8   // below the HUD band, leaving room for the direction arrow
         val bottom = groundY - 10
         for (y in top..bottom) for (x in x0 until x0 + bw) {
@@ -753,6 +788,21 @@ class PixelScene(val w: Int, val h: Int, seed: Long = 7) {
     }
 
     companion object {
+        /**
+         * The nearest free seat's distance from the basket's rest centre on one side, given the rabbits seated there as (distance, the gap it drew), any order:
+         * walking out from [Tuning.Comfort.SEAT_PX], the first spot that is clear of every seated rabbit by a sprite width plus the smallest gap.
+         * A seat freed in the middle of a row is therefore used again; a spot beyond a rabbit starts after its own drawn gap.
+         */
+        internal fun freeSeatOffset(seated: List<Pair<Int, Int>>): Int {
+            val width = Rabbit.SIT_FRAME[0].length
+            var offset = Tuning.Comfort.SEAT_PX
+            for ((at, gap) in seated.sortedBy { it.first }) {
+                if (at - offset >= width + Tuning.Comfort.ROW_GAP_PX.first) break
+                offset = maxOf(offset, at + width + gap)
+            }
+            return offset
+        }
+
         /** The scene's dice: the first draw is discarded because it is near-constant across seeds (0.72-0.73 for 1-99), which gave every far hill the same rhythm. */
         internal fun sceneRandom(seed: Long) = StateRandom(seed).also { it.nextDouble() }
 

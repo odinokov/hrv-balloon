@@ -5,6 +5,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 class PixelSceneTest {
@@ -581,7 +582,7 @@ class PixelSceneTest {
     }
 
     /** The basket drops from [from] to [to] for one frame just as a rabbit comes up to it; 300 ms later, is the rabbit still no further away? */
-    private fun rabbitKeepsComingAfterADrop(from: Double, to: Double): Boolean {
+    private fun rabbitKeepsComingAfterADrop(from: Double, to: Double, comfortAfter: Boolean = false): Boolean {
         val scene = PixelScene(160, 284)
         fun bx(t: Long) = Math.round(scene.w * 0.42 + Math.sin(t / 1700.0) * 2).toInt()
         fun distance(i: Int, h: Double): Int {
@@ -593,9 +594,15 @@ class PixelSceneTest {
         for (i in 0 until 9_000) {
             val d = distance(i, from)
             if (d in 3..8 && d < prev) {   // closing in, inside the flee zone
-                distance(i + 1, to)
-                distance(i + 2, to)
-                return distance(i + 3, to) <= d
+                val calm = comfortAfter
+                fun after(k: Int): Int {
+                    val t = (i + k) * 100L
+                    val px = scene.render(state(running = false, height = to, timeMs = t).copy(comfort = calm))
+                    return px.indices.filter { px[it] == Palette.RABBIT }.minOfOrNull { Math.abs(it % scene.w + 1 - bx(t)) } ?: 999
+                }
+                after(1)
+                after(2)
+                return after(3) <= d
             }
             prev = d
         }
@@ -609,6 +616,230 @@ class PixelSceneTest {
     @Test fun aBasketWellAboveTheGroundStillScaresRabbits() {
         assertFalse(rabbitReachesTheBasket { 0.14 - 0.009 * (it % 10) })
         assertFalse(rabbitKeepsComingAfterADrop(0.14, 0.12))
+    }
+
+    // ---- comfort: rabbits sit by a landed basket ----
+
+    private val restX get() = Math.round(scene.w * 0.42).toInt()
+
+    private fun comfortFrame(t: Long, stars: Int = 0, comfort: Boolean = true) = state(running = false, height = 0.0, timeMs = t).copy(comfort = comfort, stars = stars)
+
+    /** Renders 100 ms frames with comfort on from [from] until [done] or [limitMs]; returns the clock of the last frame. */
+    private fun PixelScene.comfortUntil(from: Long, limitMs: Long, stars: Int = 0, done: PixelScene.() -> Boolean): Long {
+        var t = from
+        while (t < from + limitMs) {
+            render(comfortFrame(t, stars))
+            if (done()) return t
+            t += 100
+        }
+        return t
+    }
+
+    @Test fun aRunningRabbitSitsAtTheNearestSeatFacingTheBasket() {
+        val t = scene.comfortUntil(0, 900_000) { seatedRabbits > 0 }
+        assertEquals(1, scene.seatedRabbits)
+        val seat = scene.seats.single()
+        assertTrue("seat $seat", seat == restX - Tuning.Comfort.SEAT_PX || seat == restX + Tuning.Comfort.SEAT_PX)
+        val px = scene.render(comfortFrame(t + 100))
+        val eyeX = if (seat < restX) seat + 1 else seat - 2   // the eye is on the side it looks to: the basket
+        assertEquals(Palette.DARK, px[(scene.groundY + 4 - 2) * scene.w + eyeX])
+    }
+
+    @Test fun laterRabbitsSitFurtherOutWithGapsFromTheRowRangeAndNeverOverlap() {
+        val t = scene.comfortUntil(0, 1_800_000, stars = 70) { seatedRabbits >= 6 }
+        assertTrue("seated ${scene.seatedRabbits} at $t", scene.seatedRabbits >= 4)
+        for (side in listOf(-1, 1)) {
+            val offsets = scene.seats.map { (it - restX) * side }.filter { it > 0 }.sorted()
+            if (offsets.isNotEmpty()) assertEquals(Tuning.Comfort.SEAT_PX, offsets.first())
+            for ((a, b) in offsets.zipWithNext()) assertTrue("$offsets", b - a - 6 in Tuning.Comfort.ROW_GAP_PX)
+        }
+        val all = scene.seats.sorted()
+        for ((a, b) in all.zipWithNext()) assertTrue("$all", b - a >= 6 + Tuning.Comfort.ROW_GAP_PX.first)
+    }
+
+    @Test fun aSeatedRabbitLooksAwayAndBackOnTheTuningIntervalsStayingFiveRowsTallOnItsColumnsOnBothSidesOfTheBasket() {
+        val sides = mutableSetOf<Int>()
+        for (seed in 1L..99L) {
+            sides += lookAwayChecks(PixelScene(160, 284, seed))
+            if (sides.size == 2) return
+        }
+        fail("only sides $sides in 99 seeds")
+    }
+
+    /** Seats the first rabbit, checks its look-away cycle on a 100 ms clock, and returns the way it faces (1 = right, the basket is on its right). */
+    private fun lookAwayChecks(scene: PixelScene): Int {
+        var t = scene.comfortUntil(0, 900_000) { seatedRabbits > 0 }
+        val seat = scene.seats.first()
+        val toward = if (seat < restX) 1 else -1
+        val ys = scene.groundY - 8..scene.groundY + 4
+        val cols = seat - 7..seat + 7
+        val eyeToward = if (toward > 0) seat + 1 else seat - 2   // the eye is on the side it looks to: the basket
+        val eyeAway = if (toward > 0) seat - 1 else seat           // mirrored, and moved 1 px so the body keeps its columns
+        val away = mutableListOf<Boolean>()
+        var furSpan: IntRange? = null
+        for (k in 0 until 2_400) {
+            val px = scene.render(comfortFrame(t))
+            fun at(x: Int, y: Int, c: Int) = px[y * scene.w + x] == c
+            val rows = ys.filter { y -> cols.any { at(it, y, Palette.RABBIT) } }
+            assertEquals("at $t", scene.groundY..scene.groundY + 4, rows.min()..rows.max())
+            val fur = cols.filter { x -> ys.any { at(x, it, Palette.RABBIT) } }.let { it.min()..it.max() }
+            if (furSpan == null) furSpan = fur
+            assertEquals("body columns at $t", furSpan, fur)
+            val eyeRow = scene.groundY + 2
+            val towardNow = at(eyeToward, eyeRow, Palette.DARK)
+            val awayNow = at(eyeAway, eyeRow, Palette.DARK)
+            assertTrue("one eye at $t", towardNow != awayNow)
+            away += awayNow
+            t += 100
+        }
+        val runs = mutableListOf<Pair<Boolean, Int>>()
+        for (b in away) if (runs.isNotEmpty() && runs.last().first == b) runs[runs.lastIndex] = b to runs.last().second + 100 else runs += b to 100
+        val full = runs.drop(1).dropLast(1)
+        assertTrue("runs $runs", full.count { it.first } >= 5)
+        for ((isAway, ms) in full) {
+            val r = if (isAway) Tuning.Comfort.TURN_MS else Tuning.Comfort.TURN_EVERY_MS
+            assertTrue("$isAway $ms", ms >= r.first - 100 && ms <= r.last + 100)
+        }
+        return toward
+    }
+
+    private fun PixelScene.seatedRabbitRuns(px: IntArray): List<IntRange> {
+        val cols = (0 until w).filter { x -> (groundY..groundY + 4).any { px[it * w + x] == Palette.RABBIT || px[it * w + x] == Palette.RABBIT_DARK } }
+        return cols.fold(mutableListOf<IntRange>()) { runs, x -> if (runs.isNotEmpty() && runs.last().last == x - 1) runs[runs.lastIndex] = runs.last().first..x else runs += x..x; runs }
+    }
+
+    @Test fun aTurnedRabbitNeverTouchesTheBasketOrASeatedNeighbour() {
+        for (seed in 1L..99L) {
+            val sc = PixelScene(160, 284, seed)
+            var t = sc.comfortUntil(0, 1_800_000) { seatedRabbits >= 2 }
+            val (inner, outer) = sc.seats.map { it - restX }.sortedBy { Math.abs(it) }
+            if (sc.seatedRabbits < 2 || inner * outer <= 0) continue   // want two on one side
+            var minGap = Int.MAX_VALUE
+            for (k in 0 until 3_000) {
+                val px = sc.render(comfortFrame(t))
+                val runs = sc.seatedRabbitRuns(px)
+                assertEquals("one run per rabbit at $t: $runs", 2, runs.size)
+                val basket = (0 until sc.w).filter { x -> px[(sc.groundY - 1) * sc.w + x].let { it == Palette.WICKER_A || it == Palette.WICKER_B } }
+                for (r in runs) assertTrue("$r in basket ${basket.min()}..${basket.max()} at $t", r.last < basket.min() - 1 || r.first > basket.max() + 1)   // the basket border is one column outside its wicker
+                minGap = minOf(minGap, runs[1].first - runs[0].last - 1)
+                t += 100
+            }
+            assertTrue("gap $minGap", minGap >= Tuning.Comfort.ROW_GAP_PX.first - 1)   // a turned tail takes one empty pixel at most
+            return
+        }
+        fail("no seed seated two rabbits on one side")
+    }
+
+    @Test fun aRabbitAlreadyByTheBasketDoesNotBoltWhenTheVisitBeginsAndTheBasketTwitches() {
+        assertTrue(rabbitKeepsComingAfterADrop(0.14, 0.12, comfortAfter = true))
+    }
+
+    @Test fun aRabbitPastEveryFreeSeatRunsOn() {
+        // Find a lone rabbit running away from the basket, well outside the seat, then start the visit: it must not sit.
+        var prev: Int? = null
+        var t = 0L
+        var found = false
+        while (t < 900_000 && !found) {
+            val px = scene.render(comfortFrame(t, comfort = false))
+            val xs = px.indices.filter { px[it] == Palette.RABBIT && it / scene.w >= scene.groundY - 1 }.map { it % scene.w }
+            val x = if (xs.isNotEmpty() && xs.max() - xs.min() <= 7) xs.min() else null
+            if (x != null && prev != null && x < prev && x + 4 < restX - 30) found = true
+            prev = x
+            t += 100
+        }
+        assertTrue(found)
+        for (k in 1..8) { scene.render(comfortFrame(t + k * 100L)); assertEquals(0, scene.seatedRabbits) }
+    }
+
+    @Test fun whenTheVisitEndsEverySeatedRabbitRunsOn() {
+        val t = scene.comfortUntil(0, 1_800_000, stars = 40) { seatedRabbits >= 2 }
+        assertTrue(scene.seatedRabbits >= 2)
+        val seats = scene.seats
+        fun rabbitColumns(px: IntArray) = px.indices.filter { px[it] == Palette.RABBIT && it / scene.w >= scene.groundY - 3 }.map { it % scene.w }.toSet()
+        val before = rabbitColumns(scene.render(comfortFrame(t + 100, stars = 40)))
+        scene.render(comfortFrame(t + 200, stars = 40, comfort = false))
+        assertEquals(0, scene.seatedRabbits)
+        val after = rabbitColumns(scene.render(comfortFrame(t + 2_000, stars = 40, comfort = false)))
+        assertTrue("rabbits are still where they sat: $seats", before != after)   // the rabbits left their seats; the sky is not what is compared
+    }
+
+    @Test fun seatsStayInsideTheSceneAndLeftOfThePacerBarAtEverySize() {
+        for ((w, h) in listOf(160 to 284, 200 to 400, 319 to 160, 160 to 120)) {
+            val sc = PixelScene(w, h)
+            var t = 0L
+            while (t < 1_500_000) {
+                sc.render(SceneState(0.0, false, 0.0, true, true, false, t, stars = 150, comfort = true))
+                for (seat in sc.seats) assertTrue("w=$w seat $seat", seat - 3 >= 0 && seat + 2 < w - 11)
+                t += 200
+            }
+            assertTrue("w=$w seated ${sc.seatedRabbits}", sc.seatedRabbits >= 4)
+        }
+    }
+
+    @Test fun aSeatFitsExactlyWhenTheWholeSpriteIsInsideAndClearOfThePacerBar() {
+        // 160 wide: the bar starts at column 149; a seat's sprite spans seat - 3 .. seat + 2.
+        assertEquals(listOf(false, true, true, false), listOf(2, 3, 146, 147).map { scene.seatFits(it) })
+    }
+
+    @Test fun aRabbitNeverSitsDownTheMomentItAppearsAtTheEdge() {
+        // Visits come and go; a rabbit that left on one side and comes back on the other must walk up to its seat like any other.
+        var t = 0L
+        var prev: IntArray? = null
+        var prevSeated = 0
+        var seatings = 0
+        while (t < 3_000_000) {
+            val on = (t / 150_000) % 2 == 0L
+            val px = scene.render(comfortFrame(t, stars = 40, comfort = on))
+            if (scene.seatedRabbits > prevSeated) {
+                seatings++
+                val near = scene.seats.any { seat -> prev!!.indices.any { prev!![it] == Palette.RABBIT && it / scene.w >= scene.groundY - 1 && Math.abs(it % scene.w - seat) <= 9 } }
+                assertTrue("a rabbit appeared seated at t=$t, seats ${scene.seats}", near)
+            }
+            prevSeated = scene.seatedRabbits
+            prev = px.copyOf()
+            t += 100
+        }
+        assertTrue("seatings=$seatings", seatings >= 10)
+    }
+
+    @Test fun theNearestFreeSeatWalksOutFromTheBasketAndReusesAHole() {
+        val free = PixelScene.Companion::freeSeatOffset
+        assertEquals(14, free(emptyList()))
+        assertEquals(14 + 6 + 4, free(listOf(14 to 4)))                       // beyond the first rabbit and the gap it drew
+        assertEquals(14 + 6 + 4 + 6 + 7, free(listOf(14 to 4, 24 to 7)))
+        assertEquals(14, free(listOf(40 to 5)))                                // the inner seat was freed: it is used again
+        assertEquals(24, free(listOf(14 to 4, 40 to 5)))                       // a hole in the middle of the row
+        assertEquals(24, free(listOf(14 to 4, 33 to 5)))                       // exactly a sprite width plus the smallest gap to spare: it fits
+        assertEquals(32 + 6 + 5, free(listOf(14 to 4, 32 to 5)))               // one pixel short: it does not
+        assertEquals(29 + 6 + 5, free(listOf(29 to 5, 14 to 3)))               // 29 is too close to 23 for another rabbit: beyond it
+    }
+
+    @Test fun shrinkingTheHerdWhileSeatedLeavesNoOverlap() {
+        scene.comfortUntil(0, 1_800_000, stars = 70) { seatedRabbits >= 4 }
+        assertTrue(scene.seatedRabbits >= 4)
+        var t = 2_000_000L
+        t = scene.comfortUntil(t, 60_000, stars = 0) { false }
+        assertTrue(scene.seatedRabbits <= 2)
+        scene.comfortUntil(t, 900_000, stars = 0) { false }
+        val all = scene.seats.sorted()
+        for ((a, b) in all.zipWithNext()) assertTrue("$all", b - a >= 6 + Tuning.Comfort.ROW_GAP_PX.first)
+    }
+
+    @Test fun seatedRabbitsStayThroughATwitchBelowTheExitLine() {
+        val t = scene.comfortUntil(0, 1_800_000, stars = 40) { seatedRabbits >= 3 }
+        val seats = scene.seats.sorted()
+        assertTrue(seats.size >= 3)
+        for (k in 1..300) {   // the basket bobs up to 0.12 and sinks back to 0.0507, just above the enter line, over and over: inside the flee window, but the visit is on
+            scene.render(comfortFrame(t + 100L * k, stars = 40).copy(height01 = 0.12 - 0.0077 * (k % 10)))
+            assertTrue("seats ${scene.seats} lost one of $seats", scene.seats.containsAll(seats))
+        }
+    }
+
+    @Test fun reducedMotionLeavesTheStillRabbitWhereItIsAndSeatsNobody() {
+        fun frame(t: Long) = scene.render(comfortFrame(t).copy(reducedMotion = true, stars = 40)).copyOf()
+        val first = frame(0)
+        for (t in 100L..600_000L step 5_000) assertArrayEquals(first, frame(t))
+        assertEquals(0, scene.seatedRabbits)
     }
 
     @Test fun deterministicAndAnimated() {

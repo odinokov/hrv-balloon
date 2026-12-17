@@ -40,6 +40,31 @@ internal class Rabbit(private val dice: Random, private val w: Int, private val 
         runOn(now)
     }
 
+    private var lookingAway0 = false
+    val seated get() = state == COMFORT
+    val running get() = state == RUN
+    /** Seated and turned away from the basket for a moment. */
+    val lookingAway get() = state == COMFORT && lookingAway0
+    /** The column of the sprite's middle; the row of seats is laid out in these. */
+    val seatCentre get() = (x + SEAT_OFFSET_PX).roundToInt()
+    /** The empty pixels this rabbit leaves between itself and the next seat further out, drawn when it sat down. */
+    var gapPx = 0
+        private set
+
+    /**
+     * Sits down with its middle at [seat], looking [toward] (1 = right) the basket, and stays until [release]. Its own dice give, in this order,
+     * the gap to the next seat and the pause before its first look away.
+     */
+    fun takeSeat(seat: Int, toward: Int, now: Long) {
+        state = COMFORT; x = seat - SEAT_OFFSET_PX.toDouble(); facing = toward; lookingAway0 = false
+        val gap = Tuning.Comfort.ROW_GAP_PX
+        gapPx = gap.first + dice.nextInt(gap.last - gap.first + 1)
+        until = now + ms(Tuning.Comfort.TURN_EVERY_MS)
+    }
+
+    /** The visit is over: it gets up and runs on the way it was running before it sat down, whichever way it looks. */
+    fun release(now: Long) { if (state == COMFORT) { lookingAway0 = false; runOn(now) } }
+
     /** Reduced motion: sits at [at] facing [dir] for good (never updated, so it draws no dice). */
     fun sitStill(at: Int, dir: Int) { state = SIT; x = at.toDouble(); facing = dir }
 
@@ -70,6 +95,7 @@ internal class Rabbit(private val dice: Random, private val w: Int, private val 
             WATCH -> if (starX != null) facing = if (starX >= x) 1 else -1
             else if (dice.nextDouble() < Tuning.Rabbit.JUMP_CHANCE) { state = JUMP; jumpAt = now; until = now + Tuning.Rabbit.JUMP_MS } else runOn(now)
             JUMP -> if (now >= until) runOn(now)
+            COMFORT -> if (now >= until) { lookingAway0 = !lookingAway0; until = now + ms(if (lookingAway0) Tuning.Comfort.TURN_MS else Tuning.Comfort.TURN_EVERY_MS) }
         }
     }
 
@@ -77,9 +103,9 @@ internal class Rabbit(private val dice: Random, private val w: Int, private val 
         if (state == HIDDEN) return
         val hop = state == RUN && (ran / 6).toInt() % 2 == 1
         val sprite = if (state != RUN) SIT_FRAME else if (hop) RUN_B else RUN_A
-        val f = if (state == RUN) dir else facing
+        val f = if (state == RUN) dir else if (lookingAway) -facing else facing
         val lift = if (state == JUMP) (Tuning.Rabbit.JUMP_LIFT_PX * sin(PI * ((last - jumpAt).toDouble() / Tuning.Rabbit.JUMP_MS).coerceIn(0.0, 1.0))).roundToInt() else if (hop) 1 else 0
-        val x0 = x.roundToInt()
+        val x0 = x.roundToInt() + if (lookingAway) facing else 0   // mirrored, the 5 px body (tail apart) moves 1 px: slide it back onto its seat
         val top = baseY - sprite.size + 1 - lift
         for ((r, row) in sprite.withIndex()) for ((c, ch) in row.withIndex()) {
             val col = if (f > 0) c else row.length - 1 - c
@@ -97,6 +123,9 @@ internal class Rabbit(private val dice: Random, private val w: Int, private val 
         const val SIT = 2
         const val WATCH = 3
         const val JUMP = 4
+        const val COMFORT = 5
+        /** A seated rabbit's centre column is this far from the sprite's left edge. */
+        const val SEAT_OFFSET_PX = 3
         /** A fleeing rabbit's pace multiple; msLeft is the time before the whole dash ends. */
         fun fleePace(msLeft: Long): Int = when { msLeft > Tuning.Flee.EASE_MS -> Tuning.Flee.FAST_PACE; msLeft > 0 -> Tuning.Flee.EASE_PACE; else -> 1 }
         // Facing right: '#' fur, '+' tail, 'o' eye. Ears back while running, up while sitting.

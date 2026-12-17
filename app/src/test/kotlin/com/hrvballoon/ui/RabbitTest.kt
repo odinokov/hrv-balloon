@@ -3,6 +3,8 @@ package com.hrvballoon.ui
 import java.util.Random
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -69,5 +71,68 @@ class RabbitTest {
         r.fleeFrom(4, 0)
         for (k in 1..11) r.update(50L * k, null)
         assertEquals(0.0, abs(r.x), 0.0)
+    }
+
+    @Test fun aRabbitTakingASeatDrawsTheGapFirstThenItsLookAwayPausesFromItsOwnDice() {
+        val r = Rabbit(Random(11), 400, shy = false)
+        r.update(0, null)   // the first visit's wait
+        val ref = Random(11).also { it.nextDouble() }
+        val gap = Tuning.Comfort.ROW_GAP_PX.first + ref.nextInt(Tuning.Comfort.ROW_GAP_PX.last - Tuning.Comfort.ROW_GAP_PX.first + 1)
+        fun ms(range: IntRange) = (range.first + ref.nextDouble() * (range.last - range.first)).toLong()
+        val sitFor = ms(Tuning.Comfort.TURN_EVERY_MS)
+        val lookFor = ms(Tuning.Comfort.TURN_MS)
+        val sitAgain = ms(Tuning.Comfort.TURN_EVERY_MS)
+        r.takeSeat(200, 1, 1_000)
+        assertEquals(gap, r.gapPx)
+        assertEquals(197.0, r.x, 0.0)
+        assertEquals(200, r.seatCentre)
+        r.update(1_000 + sitFor - 1, null)
+        assertFalse(r.lookingAway)
+        r.update(1_000 + sitFor, null)
+        assertTrue(r.lookingAway)
+        r.update(1_000 + sitFor + lookFor - 1, null)
+        assertTrue(r.lookingAway)
+        r.update(1_000 + sitFor + lookFor, null)
+        assertFalse(r.lookingAway)
+        r.update(1_000 + sitFor + lookFor + sitAgain - 1, null)
+        assertFalse(r.lookingAway)
+        r.update(1_000 + sitFor + lookFor + sitAgain, null)
+        assertTrue(r.lookingAway)
+    }
+
+    @Test fun theGapTakesEveryValueOfTheRangeIncludingBothEnds() {
+        val gaps = (1L..400L).map { seed -> Rabbit(Random(seed), 400, shy = false).also { it.update(0, null); it.takeSeat(100, 1, 0) }.gapPx }.toSet()
+        assertEquals(Tuning.Comfort.ROW_GAP_PX.toSet(), gaps)
+    }
+
+    @Test fun aRabbitLeavingItsSeatRunsOnTheWayItWasRunningBefore() {
+        val dirs = mutableSetOf<Int>()
+        for (seed in 1L..8L) {
+            val (r, dir) = running(seed)
+            dirs += dir
+            r.takeSeat(100, if (dir > 0) 1 else -1, t0)
+            assertTrue(r.seated)
+            r.update(t0 + 5_000, null)   // seated: does not move
+            assertEquals(97.0, r.x, 0.0)
+            r.release(t0 + 5_000)
+            assertFalse(r.seated)
+            r.update(t0 + 5_200, null)
+            assertTrue("seed $seed", (r.x - 97.0) * dir > 0)
+        }
+        assertEquals(setOf(1, -1), dirs)
+    }
+
+    @Test fun aRabbitLeavingItsSeatDuringALookAwaySpellRunsOnTheWayItWasRunningNotTheWayItLooked() {
+        for (seed in 1L..8L) {
+            val (r, dir) = running(seed)
+            r.takeSeat(100, if (dir > 0) 1 else -1, t0)
+            var t = t0
+            while (!r.lookingAway) { t += 100; r.update(t, null) }
+            r.release(t)
+            assertFalse(r.seated)
+            assertFalse(r.lookingAway)
+            r.update(t + 200, null)
+            assertTrue("seed $seed", (r.x - 97.0) * dir > 0)
+        }
     }
 }

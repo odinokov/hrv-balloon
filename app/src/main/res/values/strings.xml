@@ -28,6 +28,7 @@
     <string name="csv_saved">CSV saved: Download/HRV/%s</string>
     <string name="a11y_scene">Breathing scene</string>
     <string name="a11y_star">Star</string>
+    <string name="a11y_rabbit">A rabbit sits by the basket</string>
     <string name="settings_breathing">Breathing</string>
     <string name="settings_rate">Rate, breaths/min</string>
     <string name="settings_rate_short">Rate</string>

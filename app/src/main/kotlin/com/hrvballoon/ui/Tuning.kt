@@ -1,5 +1,7 @@
 package com.hrvballoon.ui
 
+import com.hrvballoon.core.ComfortStreak
+
 /**
  * The numbers that give the live scene its character, in one place. Moving a value here never changes behaviour; changing one does.
  * Ranges named `_MS` that [Rabbit] reads are drawn half-open: the last value is never reached.
@@ -69,9 +71,24 @@ internal object Tuning {
         const val ADDED_STEP = 0x9E3779B9L
     }
 
-    /** The rabbits' visit to a landed basket. */
+    /** The rabbits' visit to a landed basket. Rows are drawn from each rabbit's own dice, in the order: gap, then first look-away pause. */
     object Comfort {
+        /** Live breathing cycles the basket must have stood on the ground before the rabbits sit down by it. */
+        const val TRIGGER_CYCLES = 1.0
         /** Below this drawn height the basket counts as down (8 px on a 160 x 284 frame with the HUD): it no longer scares rabbits. The flee window is [GROUND_ENTER, Flee.BELOW). */
         const val GROUND_ENTER = 0.05
+        /** Above this drawn height (25 px on a 160 x 284 frame with the HUD) the visit ends: the rabbits get up and run on. Higher than [GROUND_ENTER] because the basket twitches at lift-off. */
+        const val GROUND_EXIT = 0.15
+        /** Distance from the basket's resting centre to the centre of the nearest seated rabbit. */
+        const val SEAT_PX = 14
+        /** Empty pixels the seated rabbit leaves between itself and the next one further out: drawn inclusive, so 3 and 7 both occur. */
+        val ROW_GAP_PX = 3..7
+        /** How long a seated rabbit faces the basket before it looks away (drawn half-open: last is never reached). */
+        val TURN_EVERY_MS = 4_000..12_000
+        /** How long a rabbit looks away before it faces the basket again (drawn half-open: last is never reached). */
+        val TURN_MS = 800..2_000
     }
 }
+
+/** The comfort streak with the [Tuning.Comfort] numbers: the one place they reach [ComfortStreak], for the app and for the tests. */
+internal fun newComfortStreak() = ComfortStreak(Tuning.Comfort.TRIGGER_CYCLES, Tuning.Comfort.GROUND_ENTER, Tuning.Comfort.GROUND_EXIT)
